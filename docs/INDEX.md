@@ -8,7 +8,7 @@
 
 | Document | Status | Updated | Summary |
 |---|---|---|---|
-| [Design: a documentation system for agent-built repositories](engineering/design.md) | `active` | 2026-09-04 | What the docs-by-authority system is, why each gate assertion exists, and how it is wired. |
+| [Design: a documentation system for agent-built repositories](engineering/design.md) | `active` | 2026-12-24 | What the docs-by-authority system is, why each gate assertion exists, and how it is wired. |
 
 ## adr (1)
 
@@ -20,7 +20,7 @@
 
 | Document | Status | Updated | Summary |
 |---|---|---|---|
-| [Architecture round 2026-09: rule engine, impact, verify, hooks, transitions, context packs, and the debt backlog](plans/architecture-2026-09.md) | `active` | 2026-09-03 | The 2026-09 build plan — rule engine, impact, verify, hooks, transitions, context packs. |
-| [Technical debt and improvement backlog](plans/debt.md) | `active` | 2026-09-03 | Ranked defects and improvements found in a full read of the system on 2026-09-03. |
-| [Five skills under docs-notary](plans/skills-2026-09.md) | `active` | 2026-09-04 | Split the single root SKILL.md into five situation-triggered plugin skills under skills/, with a test that keeps them honest. |
-| [Make a green gate trustworthy](plans/trust-2026-12.md) | `draft` | 2026-12-24 | Work order for 1.5.3 and 1.6.0, from a code review and a survey of 26 repositories that use the package. |
+| [Architecture round 2026-09: rule engine, impact, verify, hooks, transitions, context packs, and the debt backlog](plans/architecture-2026-09.md) | `shipped` | 2026-12-24 | The 2026-09 build plan — rule engine, impact, verify, hooks, transitions, context packs. |
+| [Technical debt and improvement backlog](plans/debt.md) | `active` | 2026-12-24 | Open defects and improvements; closed items are in the changelog. |
+| [Five skills under docs-notary](plans/skills-2026-09.md) | `shipped` | 2026-12-24 | Split the single root SKILL.md into five situation-triggered plugin skills under skills/, with a test that keeps them honest. |
+| [Make a green gate trustworthy](plans/trust-2026-12.md) | `active` | 2026-12-24 | Work order for 1.5.3 and 1.6.0, from a code review and a survey of 26 repositories that use the package. |

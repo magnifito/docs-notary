@@ -66,7 +66,8 @@ When a newer document replaces an older one:
 2. Move it: `docs-notary mv docs/<tier>/<old-name>.md docs/archive/<old-name>.md`. The
    `archive/` tier forces `status: superseded`. The prose stays as it was — an archived document is
    a record, and `check --base` owes it no rewrite.
-3. Fix every link that pointed at it. The gate catches a link still naming the old path (`link`:
+3. `mv` repaired every link that pointed at it, so they now name the archived copy: retarget the
+   ones that should name the replacement. The gate catches a link still naming the old path (`link`:
    the target is gone) but not one you retarget at the archived copy — `link` never reads a
    target's status, so a pointer at a superseded document is yours to notice.
 
@@ -88,4 +89,4 @@ docs-notary check --base <default-branch>   # transition + promoted-verbatim run
 docs-notary impact --base <default-branch>  # documents whose claims cover the changed code
 ```
 
-Update every link the move broke, then every document `impact` lists. A red gate is docs-gate.
+`mv` repairs links and paths; a plain `git mv` does not. Then update every document `impact` lists. A red gate is docs-gate.

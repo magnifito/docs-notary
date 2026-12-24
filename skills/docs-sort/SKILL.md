@@ -83,6 +83,6 @@ docs-notary check                       # must print `check-docs: OK`
 docs-notary check --base <default-branch>   # on a branch: the history-aware rules too
 ```
 
-A `link` error naming the old path is a link the move broke — point it at the new file. Report
+`mv` repairs links to the moved file; a `link` error left over was dead before the move. Report
 what you moved and where, and every document you left in place with the reason. A red gate for
 any other rule is docs-gate.

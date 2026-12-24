@@ -85,12 +85,13 @@ On the vendored route write the same four as `node scripts/check-docs.mjs`,
 Run these as `npx docs-notary …` (npm install) or `node scripts/<script>.mjs` (vendored — the script names differ from the command names: `check` is `check-docs.mjs`, `new` is `new-doc.mjs`, `mv` is `mv-doc.mjs`, `gen` is `gen-docs-index.mjs`); a bare
 `docs-notary` is on PATH only inside an npm script.
 
-`lint:docs` goes in the blocking gate — cheap, so put it before the type checks. `lint:docs:advisory`
+**A script nobody runs enforces nothing.** `lint:docs` goes in the blocking gate, in CI or a git hook
+— cheap, so put it before the type checks; the README has GitHub and GitLab recipes. `lint:docs:advisory`
 goes wherever the project keeps non-blocking checks. On pull requests add two steps:
 `check --format github --base origin/<default>` is **blocking** (exit 1 on any error), annotates
 the offending file, and adds the two history-aware rules (`transition`, `promoted-verbatim`);
 `impact --base origin/<default>` lists the documents whose claims cover the changed paths into the
-job summary and always exits 0. Both need full history — set `fetch-depth: 0` on
+job summary itself (do not redirect it there) and always exits 0. Both need full history — set `fetch-depth: 0` on
 `actions/checkout`, or `check --base` exits 2 with `base ref … does not resolve`.
 
 ## 3. Migrate
@@ -125,8 +126,12 @@ Then, in this order:
    grep `docs/` blind*, plus the promotion rule and where other tools' documents get sorted
    (docs-sort).
 
+Finish with `npx docs-notary doctor`. Adoption is done when its `gate` line says `ok`; on `warn`,
+confirm by hand that the runner it names is called.
+
 The plugin's two hooks need an engine: `npm install -D @puralex/docs-notary` in the target is what
-makes them speak. On the vendored route they stay silent.
+makes them speak, at the root or in a direct subdirectory such as `web/`. On the vendored route they
+stay silent.
 
 ## 4. What the migration must not decide
 

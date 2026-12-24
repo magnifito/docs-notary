@@ -71,6 +71,9 @@ jobs:
           # negative half matters as much as the positive one.
           test -f node_modules/@puralex/docs-notary/skills/docs-gate/SKILL.md
           test ! -f node_modules/@puralex/docs-notary/SKILL.md
+          # Plans and tests are for this repository, not for consumers.
+          test ! -d node_modules/@puralex/docs-notary/docs/plans
+          test ! -f node_modules/@puralex/docs-notary/scripts/check-docs.test.mjs
           npx docs-notary --version
           npx docs-notary gen
           npx docs-notary check
@@ -89,3 +92,5 @@ jobs:
           npx docs-notary impact
           npx docs-notary context --kind engineering
           npx docs-notary export | head -1
+          # Exits 1 by design: nothing in the fixture runs the gate.
+          npx docs-notary doctor && exit 1 || test $? -eq 1

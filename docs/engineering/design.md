@@ -3,7 +3,7 @@ title: "Design: a documentation system for agent-built repositories"
 summary: What the docs-by-authority system is, why each gate assertion exists, and how it is wired.
 kind: engineering
 status: active
-updated: 2026-09-04
+updated: 2026-12-24
 ---
 
 # Design: a documentation system for agent-built repositories
@@ -338,7 +338,7 @@ changes any of it under `rules` in `docs-system.config.json` — `{"rules": {"sh
 | `link` | error | a dead `.md` link inside the tree, or a dead docs path in a tracked file outside it |
 | `implements` | error | `implements` names a file that does not exist |
 | `superseded` | error | `status: superseded` without a `superseded_by`, or one that points at nothing |
-| `evidence` | error | an `evidence` entry is neither a live path nor a command starting with a known runner |
+| `evidence` | error | an `evidence` entry is neither a live path nor a single command starting with a known runner |
 | `changes` | error | a `changes` entry names a missing document, or one that is not kind `state` |
 | `source-url` | error | `source_url` is not an `http(s)` URL |
 | `summary` | error | `summary` is present but empty, or spans more than one line |
@@ -349,7 +349,7 @@ changes any of it under `rules` in `docs-system.config.json` — `{"rules": {"sh
 | `shipped-code` | warn | `status: shipped` with no `code:` naming the implementation |
 | `upstream` | warn | the `implements` target has a later `updated` than the document deriving from it |
 | `review` | warn | `review_by` is in the past |
-| `updated-drift` | warn | *(advisory pass only)* the file's last commit is later than its `updated` |
+| `updated-drift` | warn | *(advisory pass only)* the document's text changed in a commit later than its `updated` |
 | `code-pointer` | warn | *(advisory pass only)* a `code:` pointer no longer resolves |
 | `verification-drift` | warn | *(advisory pass only)* a `state` document's `code:` changed after its `verified_on` |
 
@@ -446,9 +446,11 @@ Each of these would generate noise rather than signal, and a gate that cries wol
   gate for an unrelated reason. This goes to the advisory pass, where a broken pointer is reported
   and never blocks a push.
 - **Whether `updated:` matches `git log`.** Same advisory home. The field is human-maintained (§4.6);
-  a drift report names the files whose git date has moved past their frontmatter date, and blocking
-  on it would punish every whitespace commit. The report is capped, because one tree-wide commit
-  moves every date at once.
+  a drift report names the documents whose text changed after their frontmatter date, and blocking on
+  it would punish every whitespace commit. It reads what each commit changed instead of trusting its
+  date: comparing dates alone flagged 68% of the documents in 26 surveyed trees, nearly all of them
+  for renames, frontmatter-only commits, tree-wide sweeps, or a commit made the next morning. With
+  those left out it flags 8%.
 
 And what is `warn` by default: `shipped-code`, `upstream`, `review`, `evidence-lock`, plus the
 git-based advisory reports (`updated-drift`, `code-pointer`, `verification-drift`). Each names a
@@ -457,7 +459,10 @@ warning and an error here.
 
 ### 5.4 Failure behaviour
 
-One line per violation, formatted `docs/path.md:field — <expected>`, then exit 1. The 100-line cap
+One line per violation, formatted `docs/path.md:field — <expected>`, then exit 1. `--json` and
+`--format github` also carry the line number. A command line the gate cannot read, or a setup it
+cannot work in (no repository, no docs tree, an invalid config), exits 2 with one line: an unknown
+flag is refused, because ignoring one means reporting green on rules that never ran. The 100-line cap
 (plus a total; `--all` prints everything) applies to ERRORS only — warnings are advisory and always
 print in full, and `--json` and `--format github` are uncapped, because a consumer parsing the whole
 report must not be handed a truncated one. No autofix inside the gate; regenerating the index is a
@@ -507,13 +512,26 @@ which is mechanically closable, one document at a time (`--only <doc>`) or acros
 
 The lock is what makes the gate's `evidence-lock` warning possible: on every later run the gate
 re-hashes the locked entries and warns when one differs or its line has vanished. The claim is not
-wrong — it is unverified — so it warns rather than blocks.
+wrong — it is unverified — so it warns rather than blocks. It warns once per document, naming a few
+entries, because the remedy is one `verify` run however many entries moved.
 
 **Security note.** `verify` is the only command in this system that executes anything written in a
 document, and evidence lines are ordinary text in ordinary files. It therefore runs **only when an
-author invokes it on purpose**: never from the gate, never from a hook, never from `check`. A
+author invokes it on purpose**: never from the gate, never from a hook, never from `check`. A command
+entry must be one command: the gate rejects `&&`, `|`, `;` and substitution outside quotes, and
+`verify` refuses to run them, so the first word a reviewer sees is what runs. That is an aid to
+review and not a sandbox, since `npm test` still runs whatever the repository says. A
 repository that accepts documents from outside should treat `verify` the way it treats running the
 tests of a pull request — because that is what it is.
+
+### 5.8 Is it switched on
+
+Every assertion above assumes something runs the gate. In 7 of 26 surveyed installs nothing did: a
+`package.json` script existed and no CI file or git hook called it. `docs-notary doctor` checks the
+setup rather than the documents. It follows script chains from CI files and hooks to the gate, looks
+for the engine the plugin hooks would run, and compares a vendored copy with the running version. A
+runner it cannot follow is a warning, not a pass, because "probably wired" is the state that hid the
+problem.
 
 ---
 

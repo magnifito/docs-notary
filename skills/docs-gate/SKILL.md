@@ -22,8 +22,9 @@ dead path — has no line to point at, so its file reads `(repo)`; `--format git
 id in `title=`. Under `--base <ref>` two more rules run against the branch's history.
 
 Exit 2 is not a violation. It is a usage error — a `--base` that does not resolve in this checkout,
-a `--format` that is neither `text` nor `github`, or a value flag with nothing after it. Fix the
-command line; no verdict was printed. A long run prints only the first 100 errors unless
+a `--format` that is neither `text` nor `github`, a flag that does not exist, or a value flag with
+nothing after it — or a setup error: no docs tree, or an invalid `docs-system.config.json`. Fix what
+the message names; no verdict was printed. A long run prints only the first 100 errors unless
 you pass `--all`.
 
 ## Remedies by rule id
@@ -39,7 +40,7 @@ you pass `--all`.
 | `link` | A Markdown link or a tracked file names a document that does not exist case-exactly. | Point at the real file; de-link text whose target never existed. |
 | `implements` | The `implements` target is missing. | Point at the live document. |
 | `superseded` | `superseded_by` is missing (required when `status: superseded`), or points at a missing file. | Set it, pointing at a file that exists. |
-| `evidence` | A path does not exist, a command's first word is not an allowed runner, or the field is not a list. | Fix the path or write `evidence` as a list; add the runner to `evidenceRunners` only if the project trusts it. |
+| `evidence` | A path does not exist, a command's first word is not an allowed runner, a command chains others (`&&`, `;`, a pipe, `$(…)`), or the field is not a list. | Fix the path or write `evidence` as a list; split a chain into one entry per command; add the runner to `evidenceRunners` only if the project trusts it. |
 | `changes` | A `changes` target does not exist, is not a `state` document, or the field is not a list. | Point at a live `state` document; write `changes` as a list. |
 | `source-url` | `source_url` is not `http(s)://`. | Write the URL. |
 | `summary` | `summary` is present but empty, or spans more than one line. | One sentence. |

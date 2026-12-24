@@ -16,42 +16,51 @@
       "summary": "What the docs-by-authority system is, why each gate assertion exists, and how it is wired.",
       "kind": "engineering",
       "status": "active",
-      "updated": "2026-09-04"
+      "updated": "2026-12-24"
     },
     {
       "path": "docs/plans/architecture-2026-09.md",
       "title": "Architecture round 2026-09: rule engine, impact, verify, hooks, transitions, context packs, and the debt backlog",
       "summary": "The 2026-09 build plan — rule engine, impact, verify, hooks, transitions, context packs.",
       "kind": "plan",
-      "status": "active",
-      "updated": "2026-09-03",
-      "implements": "docs/plans/debt.md"
+      "status": "shipped",
+      "updated": "2026-12-24",
+      "implements": "docs/plans/debt.md",
+      "code": "scripts/check-docs.mjs"
     },
     {
       "path": "docs/plans/debt.md",
       "title": "Technical debt and improvement backlog",
-      "summary": "Ranked defects and improvements found in a full read of the system on 2026-09-03.",
+      "summary": "Open defects and improvements; closed items are in the changelog.",
       "kind": "plan",
       "status": "active",
-      "updated": "2026-09-03"
+      "updated": "2026-12-24"
     },
     {
       "path": "docs/plans/skills-2026-09.md",
       "title": "Five skills under docs-notary",
       "summary": "Split the single root SKILL.md into five situation-triggered plugin skills under skills/, with a test that keeps them honest.",
       "kind": "plan",
-      "status": "active",
-      "updated": "2026-09-04",
-      "implements": "docs/plans/architecture-2026-09.md"
+      "status": "shipped",
+      "updated": "2026-12-24",
+      "implements": "docs/plans/architecture-2026-09.md",
+      "code": "skills"
     },
     {
       "path": "docs/plans/trust-2026-12.md",
       "title": "Make a green gate trustworthy",
       "summary": "Work order for 1.5.3 and 1.6.0, from a code review and a survey of 26 repositories that use the package.",
       "kind": "plan",
-      "status": "draft",
+      "status": "active",
       "updated": "2026-12-24"
     }
   ],
-  "by_code": {}
+  "by_code": {
+    "scripts/check-docs.mjs": [
+      "docs/plans/architecture-2026-09.md"
+    ],
+    "skills": [
+      "docs/plans/skills-2026-09.md"
+    ]
+  }
 }

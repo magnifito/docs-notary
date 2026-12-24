@@ -2,9 +2,10 @@
 title: "Architecture round 2026-09: rule engine, impact, verify, hooks, transitions, context packs, and the debt backlog"
 summary: The 2026-09 build plan — rule engine, impact, verify, hooks, transitions, context packs.
 kind: plan
-status: active
-updated: 2026-09-03
+status: shipped
+updated: 2026-12-24
 implements: docs/plans/debt.md
+code: scripts/check-docs.mjs
 ---
 
 # Architecture round 2026-09 Implementation Plan

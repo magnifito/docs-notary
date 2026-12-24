@@ -28,11 +28,12 @@ into an explicitly non-binding idea bank, and it is checkable by machine.
 | `check` | The gate. Every violation carries a rule id and a severity; errors exit 1, warnings never do. Wire it in as `lint:docs`. |
 | `gen` | Generates `docs/INDEX.md` (humans) and `docs/index.json` (agents, with the `by_code` reverse map). |
 | `new <path>` | Writes a document that passes the gate on its first run — `kind` from the path, the tier's forced status where the tier has one, else `--status`, else `draft`, today's date — and regenerates the index. |
-| `mv <from> <to>` | The mechanical half of a promotion: `git mv`, restamp `kind`/`module`/`status`, restamp `updated` to today, record `promoted_from`, regenerate. The prose rewrite stays yours. |
+| `mv <from> <to>` | The mechanical half of a promotion: `git mv`, restamp `kind`/`module`/`status`, restamp `updated` to today, record `promoted_from`, repair every link and path that named the old location, regenerate. The prose rewrite stays yours. |
+| `doctor` | Is the system switched on here? Reports whether CI or a git hook runs the gate, whether the plugin hooks find an engine, whether a vendored copy is out of date, and whether `docsDir` is right. Exit 1 when something essential is missing. `init` ends with it. |
 | `verify` | Runs command-form `evidence`, hashes path-form evidence into `docs/evidence-lock.json`, and with `--stamp` sets `verified_on`. Explicit invocation only — see below. |
 | `impact` | The reverse question: which documents claim the paths this change touched. Advisory, exits 0 (2 only on a malformed `--base`), writes to the GitHub step summary. |
 | `context` / `export` | Documents with an `AUTHORITY:` banner inside a budget — whole documents are dropped, never truncated, and the first document is always emitted whole — and the same selection as JSONL (one record per heading) for RAG stores. |
-| `advisory` | Non-blocking: dead `code:` pointers, `updated:`-versus-git drift, `state` docs whose code moved after `verified_on`. |
+| `advisory` | Non-blocking: dead `code:` pointers, documents whose text changed after `updated:`, `state` docs whose code moved after `verified_on`. |
 | `fix` | Restamps `kind` and `module` across the tree after a move. |
 | `migrate` | One-shot: `git mv` into the tiers, stamp frontmatter, rewrite every tracked reference. Deleted after it runs. |
 | `hooks/` | Claude Code plugin hooks — a "not a commitment" reminder when a `reference` doc is read, and the gate's verdict after every doc edit. Neither ever blocks. Both run the engine the host installed (`node_modules/@puralex/docs-notary`); with the scripts only vendored they stay silent. |
@@ -41,7 +42,7 @@ into an explicitly non-binding idea bank, and it is checkable by machine.
 | `scripts/*.test.mjs` | The test suite, over throwaway fixture trees, some of them real git repositories. Wire it in — a suite no runner executes is green exactly once. |
 | `skills/` | Five skills an agent picks by situation: `docs-adopt` (first-time setup and migration), `docs-sort` (file and stamp documents other tools wrote), `docs-promote` (promote, move, supersede), `docs-audit` (periodic judgement: advisory, verify, impact), `docs-gate` (fix a red gate). |
 | `templates/` | The migration map to fill in, and the `docs/README.md` contract to adapt. |
-| `cli/cli.mjs` | Package entry point — `docs-notary init\|new\|mv\|check\|verify\|advisory\|impact\|context\|export\|gen\|fix\|migrate` — for npm-based installs. |
+| `cli/cli.mjs` | Package entry point — `docs-notary init\|new\|mv\|check\|doctor\|verify\|advisory\|impact\|context\|export\|gen\|fix\|migrate` — for npm-based installs. |
 | `docs/` | This repo's own gated tree; `engineering/design.md` is the full design: the problem, the rejected alternatives, and the limitations that survived implementation. |
 
 Plain ESM, Node 20+, one dependency: the `yaml` package — frontmatter holds lists and colon-bearing
@@ -132,21 +133,21 @@ and never change the exit code, so a rule can be adopted before it is enforced.
 | `date` | error | `updated`, `verified_on` or `review_by` is not an ISO date |
 | `path` | error | a non-kebab directory, or a basename that is neither kebab-case nor a declared sentinel (`README`, `INDEX`, `STATUS`, `ROADMAP`, `PRD`, …) or programme prefix |
 | `basename` | error | two documents in one tier (and module) share a basename — sentinels excepted |
-| `link` | error | a dead `.md` link (inline or reference-style) inside the tree, or a dead docs path in a tracked file outside it. Every segment is matched case-exactly, so a rename cannot "pass" on macOS and break on Linux |
+| `link` | error | a dead `.md` link (inline or reference-style, code samples excepted) inside the tree, or a dead docs path in a tracked file outside it. Every segment is matched case-exactly, so a rename cannot "pass" on macOS and break on Linux |
 | `implements` | error | `implements` names a file that does not exist |
 | `superseded` | error | `status: superseded` with no `superseded_by`, or one pointing at nothing |
-| `evidence` | error | an `evidence` entry is neither a live path nor a command starting with a known runner |
+| `evidence` | error | an `evidence` entry is neither a live path nor a command starting with a known runner, or chains commands (`&&`, `\|`, `;`, `$(…)`) outside quotes |
 | `changes` | error | a `changes` entry names something that does not exist, or names a document that is not `kind: state`. A missing `changes` field is `required`, not this |
 | `source-url` | error | `source_url` is not an `http(s)` URL |
 | `summary` | error | `summary` is present but empty, or spans more than one line |
 | `index` | error | `INDEX.md` or `index.json` differs from what the generator would write |
 | `transition` | error | **(`--base` only)** a `status` moved along an edge the lifecycle does not have |
 | `promoted-verbatim` | error | **(`--base` only)** a "promotion" that copied instead of moving, a cross-tier move with no `promoted_from`, or prose nobody rewrote |
-| `evidence-lock` | warn | path evidence changed, or its line vanished, since `verify` hashed it |
+| `evidence-lock` | warn | path evidence changed, or its line vanished, since `verify` hashed it — one warning per document |
 | `shipped-code` | warn | `status: shipped` with no `code:` naming the implementation |
 | `upstream` | warn | the `implements` target has a later `updated` than the document deriving from it |
 | `review` | warn | `review_by` has passed |
-| `updated-drift` | warn | *(advisory pass)* the file's last commit is later than its `updated` |
+| `updated-drift` | warn | *(advisory pass)* the document's text changed in a commit later than its `updated`. Renames, frontmatter-only commits, next-day commits and commits touching 20 documents or more do not count |
 | `code-pointer` | warn | *(advisory pass)* a `code:` pointer no longer resolves |
 | `verification-drift` | warn | *(advisory pass)* a `state` document's `code:` changed after its `verified_on` |
 
@@ -171,6 +172,7 @@ npx docs-notary mv docs/<tier>/<name>.md docs/<other-tier>/<name>.md   # promote
 npx docs-notary mv docs/<elsewhere>/<name>.md docs/<tier>/<name>.md --adopt   # sort a stray: move + stamp frontmatter
 npx docs-notary gen                   # regenerate INDEX.md and index.json
 npx docs-notary check                 # the blocking gate
+npx docs-notary doctor                # does anything run the gate? are the hooks live?
 npx docs-notary check --json          # the same verdict as machine-readable JSON
 npx docs-notary check --all           # print every error, not the first 100 (warnings always print in full)
 npx docs-notary check --base origin/main    # + the history-aware rules, over what this branch changed
@@ -190,14 +192,75 @@ branch changed since then (uncommitted work included), and adds the two rules th
 `transition` and `promoted-verbatim`. A ref that does not resolve exits 2 rather than quietly
 checking less than it says, so on a shallow CI checkout fetch it first.
 
-In CI, `--format github` turns each violation into an annotation on the offending file (there are no
-line numbers yet), and `impact` posts the documents a pull request may have falsified into the job
-summary:
+### Wire it in
+
+A `lint:docs` script enforces nothing until CI or a git hook runs it. Of 26 repositories surveyed in
+December 2026, 7 had only the script, and both of the installs with a red gate were among them.
+`npx docs-notary doctor` tells you which side you are on.
+
+GitHub Actions, on `pull_request`:
 
 ```yaml
-- run: npx docs-notary check --format github --base origin/${{ github.base_ref || 'main' }}
-- run: npx docs-notary impact --base origin/${{ github.base_ref || 'main' }}
+- uses: actions/checkout@v7
+  with:
+    fetch-depth: 0            # --base needs the merge base
+- uses: actions/setup-node@v7
+  with:
+    node-version: 22
+- run: npm ci
+- run: npx docs-notary check --format github --base "origin/${{ github.base_ref }}"
+- run: npx docs-notary impact --base "origin/${{ github.base_ref }}"
 ```
+
+GitLab CI:
+
+```yaml
+docs:
+  image: node:22
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  variables:
+    GIT_DEPTH: 0
+  script:
+    - npm ci
+    - npx docs-notary check --base "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
+    - npx docs-notary impact --base "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
+```
+
+Without CI, put `npx docs-notary check` in a pre-push hook.
+
+`--format github` turns each violation into an annotation on the offending line. `impact` and
+`advisory` write their own report to the job summary: do not redirect them to
+`$GITHUB_STEP_SUMMARY`, or it appears twice.
+
+### Merge conflicts in the index
+
+Two branches that both add a document conflict in `index.json` and `INDEX.md`. Both files are
+generated, so either side will do, as long as `gen` runs afterwards:
+
+```
+# .gitattributes
+docs/index.json merge=docs-notary
+docs/INDEX.md   merge=docs-notary
+```
+
+```bash
+git config merge.docs-notary.driver true   # keep our side; once per clone, git does not share it
+npx docs-notary gen                        # after the merge
+```
+
+Forgetting `gen` is safe: the `index` rule fails until it runs. Do not do this for
+`evidence-lock.json`, which records what `verify` saw and cannot be regenerated without running it.
+
+### From vendored scripts to the package
+
+1. `npm install -D @puralex/docs-notary`, then `npx docs-notary doctor` to see how far behind the
+   copy is.
+2. Delete the vendored files, tests included, and point the `package.json` scripts at `docs-notary
+   check`, `advisory`, `gen` and `fix`.
+3. Run `npx docs-notary gen`, then `check`. Expect a rewritten index, and possibly `basename`
+   errors: that rule is newer than the early copies. Evidence that names a deleted script needs a
+   new path.
 
 **`verify` is the only command that executes anything written in a document.** Command-form
 `evidence` entries are run through the shell; that never happens from `check`, from CI, or from the
