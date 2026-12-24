@@ -1,17 +1,44 @@
 /** Filesystem and git helpers shared by the docs scripts. */
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { existsSync, readdirSync, realpathSync } from 'node:fs'
+import { join, relative, resolve } from 'node:path'
 import { loadConfig } from './docs-config.mjs'
 import { UserError } from './docs-errors.mjs'
 import { parseFrontmatter } from './docs-frontmatter.mjs'
 
-export function repoRoot() {
+const real = (path) => {
   try {
-    return execFileSync('git', ['rev-parse', '--show-toplevel'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    }).trim()
+    return realpathSync.native(path)
+  } catch {
+    return path
+  }
+}
+
+/**
+ * The top of the working tree.
+ *
+ * Git runs a hook with `GIT_DIR` set when the checkout is a linked worktree.
+ * With `GIT_DIR` and no `GIT_WORK_TREE`, git takes the CURRENT directory for
+ * the top, so a hook that enters a package folder would look for the docs
+ * there. When `GIT_DIR` only names the repository the current directory is in
+ * anyway, the answer comes from the directory instead. A `GIT_DIR` that names
+ * another repository was set on purpose and is obeyed.
+ */
+export function repoRoot() {
+  const revParse = (args, env) =>
+    execFileSync('git', ['rev-parse', ...args], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+  const { GIT_DIR, ...env } = process.env
+  if (GIT_DIR && !env.GIT_WORK_TREE) {
+    try {
+      const root = revParse(['--show-toplevel'], env)
+      const gitDir = real(revParse(['--absolute-git-dir'], env))
+      if ([process.cwd(), root].some((base) => real(resolve(base, GIT_DIR)) === gitDir)) return root
+    } catch {
+      // The current directory is in no repository: only GIT_DIR can answer.
+    }
+  }
+  try {
+    return revParse(['--show-toplevel'], process.env)
   } catch (error) {
     if (error.code === 'ENOENT') throw new UserError('git is not on PATH')
     throw new UserError(`${error.stderr}`.trim().split('\n')[0] || 'not inside a git repository')

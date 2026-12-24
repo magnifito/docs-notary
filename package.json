@@ -1,6 +1,6 @@
 {
   "name": "@puralex/docs-notary",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "description": "Tier a repository's docs by authority, validate frontmatter, generate an agent-readable index, and enforce it with a blocking gate.",
   "keywords": [
     "documentation",
