@@ -15,8 +15,8 @@ import { kindForPath, moduleForPath, pathHygieneErrors, statusForKind } from './
 import { today } from './docs-dates.mjs'
 import { repoRoot } from './docs-fs.mjs'
 import { writeIndex } from './gen-docs-index.mjs'
-import { runDirect } from './docs-run.mjs'
-import { flagValues } from './docs-args.mjs'
+import { runDirect, runMain } from './docs-run.mjs'
+import { readArgs } from './docs-args.mjs'
 
 /**
  * @returns {{ path: string, frontmatter: string }} the document written, with
@@ -58,25 +58,13 @@ export function newDoc(root, path, { title, summary, status, now } = {}, config 
   return { path, frontmatter }
 }
 
-/**
- * The `.md` positionals, in order. Flags consume the argument after them, so a
- * document is recognised by its extension, not by its position.
- */
-function docPaths() {
-  const args = process.argv.slice(2)
-  const out = []
-  for (let index = 0; index < args.length; index += 1) {
-    if (args[index].startsWith('--')) index += 1
-    else if (args[index].endsWith('.md')) out.push(args[index])
-  }
-  return out
-}
+const USAGE = 'new docs/<tier>/<name>.md [--title "..."] [--summary "..."] [--status <status>]'
 
 export function main() {
-  const flags = flagValues('new', process.argv, ['--title', '--summary', '--status'])
-  const [path] = docPaths()
+  const { flags, paths } = readArgs('new', USAGE, { values: ['--title', '--summary', '--status'], paths: 1 })
+  const [path] = paths
   if (!path) {
-    console.error('usage: docs-notary new docs/<tier>/<name>.md [--title "..."] [--summary "..."] [--status <status>]')
+    console.error(`usage: docs-notary ${USAGE}`)
     process.exit(2)
   }
   try {
@@ -92,4 +80,4 @@ export function main() {
   }
 }
 
-if (runDirect(import.meta.url)) main()
+if (runDirect(import.meta.url)) runMain(main)

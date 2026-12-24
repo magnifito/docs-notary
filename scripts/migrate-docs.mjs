@@ -40,13 +40,12 @@ import { firstHeading, parseFrontmatter, renderFrontmatter } from './docs-frontm
 import { loadConfig } from './docs-config.mjs'
 import { kindForPath, moduleForPath, normalizeSegment, slugify, statusForKind } from './docs-taxonomy.mjs'
 import { lastCommitDate, listDocs, repoRoot } from './docs-fs.mjs'
-import { runDirect } from './docs-run.mjs'
-import { flagValues } from './docs-args.mjs'
+import { runDirect, runMain } from './docs-run.mjs'
+import { readArgs } from './docs-args.mjs'
 
 const DEFAULT_MAP = 'docs-migration.map.mjs'
 
-async function loadMap(root) {
-  const given = flagValues('migrate', process.argv, ['--map'])['--map'] ?? DEFAULT_MAP
+async function loadMap(root, given = DEFAULT_MAP) {
   const file = isAbsolute(given) ? given : resolve(root, given)
   if (!existsSync(file)) {
     console.error(
@@ -156,10 +155,14 @@ function move(root, from, to) {
 }
 
 export async function main() {
-  const apply = process.argv.includes('--apply')
+  const { flags } = readArgs('migrate', 'migrate --dry-run|--apply [--map <file>]', {
+    values: ['--map'],
+    booleans: ['--dry-run', '--apply'],
+  })
+  const apply = flags['--apply']
   const root = repoRoot()
   const config = loadConfig(root)
-  const map = await loadMap(root)
+  const map = await loadMap(root, flags['--map'])
   const skip = map.SKIP ?? []
   const helpers = { config, slugify, normalizeSegment, kindForPath }
   const rows = []
@@ -248,4 +251,4 @@ export async function main() {
   }
 }
 
-if (runDirect(import.meta.url)) await main()
+if (runDirect(import.meta.url)) await runMain(main)

@@ -16,8 +16,8 @@ import { appendFileSync } from 'node:fs'
 import { loadConfig } from './docs-config.mjs'
 import { buildByCode, buildIndex } from './gen-docs-index.mjs'
 import { changedPaths, repoRoot } from './docs-fs.mjs'
-import { runDirect } from './docs-run.mjs'
-import { flagValues } from './docs-args.mjs'
+import { runDirect, runMain } from './docs-run.mjs'
+import { readArgs } from './docs-args.mjs'
 
 /** A changed path is covered by a claim when it equals the claim or lies beneath it. */
 function covers(claim, changed) {
@@ -53,8 +53,9 @@ export function impactedDocs(root, changed, config = loadConfig(root)) {
 }
 
 export function main() {
+  const { flags } = readArgs('impact', 'impact [--base <ref>] [--json]', { values: ['--base'], booleans: ['--json'] })
   const root = repoRoot()
-  const base = flagValues('impact', process.argv, ['--base'])['--base']
+  const base = flags['--base']
   let changed
   try {
     changed = changedPaths(root, base)
@@ -74,12 +75,11 @@ export function main() {
       lines.push(`  ${doc} claims ${claim}${verified_on ? ` (verified ${verified_on})` : ''} — ${via} changed`)
     }
   }
-  if (process.argv.includes('--json')) process.stdout.write(`${JSON.stringify({ changed, hits }, null, 2)}\n`)
+  if (flags['--json']) process.stdout.write(`${JSON.stringify({ changed, hits }, null, 2)}\n`)
   else for (const line of lines) console.log(line)
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### docs impact\n\n\`\`\`\n${lines.join('\n')}\n\`\`\`\n`)
   }
-  process.exit(0)
 }
 
-if (runDirect(import.meta.url)) main()
+if (runDirect(import.meta.url)) runMain(main)

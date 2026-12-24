@@ -1,57 +1,77 @@
 /**
- * The one reader for `--flag <value>` arguments.
+ * The one reader for command-line arguments.
  *
- * Every command used to carry its own three-line copy that returned
- * `argv[index + 1]` and asked no questions, so `check --base` at the end of a
- * line read as `base: undefined` and silently skipped the history-aware rules —
- * a green gate that checked less than it said. `verify --only` dropped its
- * filter and verified the whole tree, `check --format` fell back to text.
+ * Every command declares the flags it knows, and anything else is refused. The
+ * commands used to look their flags up by name and ignore the rest, so
+ * `check --bsae origin/main` skipped the history-aware rules and printed OK: a
+ * green gate that checked less than it was asked to.
  *
- * A flag that is present must have a value. `--base --json` is the same
- * mistake as a trailing `--base`, so a next token that is itself a flag
- * (starts with `--`) is refused rather than swallowed as the value. A single
- * dash is allowed: `--title "-1 experiment"` is free text, not a flag.
+ * A value flag that is present must have a value. `--base --json` is the same
+ * mistake as a trailing `--base`, so a next token starting with `--` is refused
+ * rather than swallowed. A single dash is allowed: `--title "-1 experiment"` is
+ * free text, not a flag. `--flag=value` works too.
  */
 
-/** A flag was given without a value. Callers turn this into an exit-2 usage error. */
+/** The command line does not parse. `readArgs` turns this into an exit-2 usage error. */
 export class UsageError extends Error {}
 
 /**
- * @param {string[]} argv the arguments to read (`process.argv` is fine — the
- *   flag is found by name, not by position)
- * @param {string} name the flag, including its dashes
- * @returns {string|undefined} the value, or undefined when the flag is absent
- * @throws {UsageError} when the flag is present but its value is not
+ * @param {string[]} args the command's own arguments, without the command word
+ * @param {{values?: string[], booleans?: string[], paths?: number}} spec flag
+ *   names with their dashes, and how many `.md` positionals the command takes
+ * @returns {{flags: Record<string, string|boolean|undefined>, paths: string[], help: boolean}}
+ * @throws {UsageError}
  */
-export function flagValue(argv, name) {
-  const index = argv.indexOf(name)
-  if (index === -1) return undefined
-  const value = argv[index + 1]
-  if (value === undefined || value.startsWith('--')) throw new UsageError(`${name} needs a value`)
-  return value
+export function parseArgs(args, { values = [], booleans = [], paths: maxPaths = 0 } = {}) {
+  const flags = {}
+  const paths = []
+  if (args.includes('--help') || args.includes('-h')) return { flags, paths, help: true }
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index]
+    if (!arg.startsWith('--')) {
+      if (maxPaths === 0) throw new UsageError(`unexpected argument ${arg}`)
+      if (!arg.endsWith('.md')) throw new UsageError(`not a document path ${arg}`)
+      if (paths.length === maxPaths) throw new UsageError(`unexpected argument ${arg}`)
+      paths.push(arg)
+      continue
+    }
+    const equals = arg.indexOf('=')
+    const name = equals === -1 ? arg : arg.slice(0, equals)
+    if (booleans.includes(name)) {
+      if (equals !== -1) throw new UsageError(`${name} takes no value`)
+      flags[name] = true
+    } else if (values.includes(name)) {
+      const value = equals === -1 ? args[index + 1] : arg.slice(equals + 1)
+      if (value === undefined || (equals === -1 && value.startsWith('--'))) throw new UsageError(`${name} needs a value`)
+      flags[name] = value
+      if (equals === -1) index += 1
+    } else {
+      throw new UsageError(`unknown flag ${name}`)
+    }
+  }
+  return { flags, paths, help: false }
 }
 
 /**
- * Read several value flags at once, exiting 2 with a one-line usage error on
- * the first one that is missing its value. `command` is the word the user
- * typed (`check`, `verify`, …), so the message names what they ran.
+ * `parseArgs` for a command's `main`: prints usage and exits 0 for `--help`,
+ * prints the mistake and the usage and exits 2 for a command line it cannot
+ * read. Exiting here is safe because nothing has been written to stdout yet
+ * except the short usage text.
  *
  * The error is plain text on stderr even under `--json`: a caller that cannot
  * parse its own command line has no output contract yet.
- *
- * @param {string} command
- * @param {string[]} argv
- * @param {string[]} names
- * @returns {Record<string, string|undefined>} keyed by flag name, dashes included
  */
-export function flagValues(command, argv, names) {
-  const out = {}
+export function readArgs(command, usage, spec) {
   try {
-    for (const name of names) out[name] = flagValue(argv, name)
+    const { flags, paths, help } = parseArgs(process.argv.slice(2), spec)
+    if (help) {
+      console.log(`usage: docs-notary ${usage}`)
+      process.exit(0)
+    }
+    return { flags, paths }
   } catch (error) {
     if (!(error instanceof UsageError)) throw error
-    console.error(`${command}: ${error.message}`)
+    console.error(`${command}: ${error.message}\nusage: docs-notary ${usage}`)
     process.exit(2)
   }
-  return out
 }

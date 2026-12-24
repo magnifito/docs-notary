@@ -11,8 +11,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { loadConfig } from './docs-config.mjs'
 import { repoRoot } from './docs-fs.mjs'
-import { renderIndex } from './gen-docs-index.mjs'
-import { runDirect } from './docs-run.mjs'
+import { doctor, printFindings } from './doctor-docs.mjs'
+import { writeIndex } from './gen-docs-index.mjs'
+import { runDirect, runMain } from './docs-run.mjs'
+import { readArgs } from './docs-args.mjs'
 
 const README = `# Documentation
 
@@ -77,23 +79,22 @@ export function initDocs(root, config = loadConfig(root)) {
     if (changed) writeFileSync(pkgFile, `${JSON.stringify(pkg, null, 2)}\n`)
   }
 
-  for (const [path, content] of renderIndex(root, config)) {
-    writeFileSync(join(root, path), content)
-    created.push(path)
-  }
+  created.push(...writeIndex(root, config))
 
   return { created, skipped }
 }
 
-export function main() {
+export async function main() {
+  readArgs('init', 'init', {})
   const root = repoRoot()
+  const { docsDir } = loadConfig(root)
   const { created, skipped } = initDocs(root)
   for (const path of created) console.log(`created ${path}`)
   for (const path of skipped) console.log(`kept    ${path}`)
-  console.log(
-    '\nNext: wire `lint:docs` into your blocking checks, and add to AGENTS.md/CLAUDE.md:\n' +
-      '  read docs/index.json first; never grep docs/ blind.',
-  )
+  console.log(`\nAdd to AGENTS.md/CLAUDE.md: read ${docsDir}/index.json first; never grep ${docsDir}/ blind.\n`)
+  // Installing is not adopting: say what is still switched off. The exit code
+  // stays 0, because on a first run the gate is expected to be unwired.
+  printFindings(await doctor(root))
 }
 
-if (runDirect(import.meta.url)) main()
+if (runDirect(import.meta.url)) runMain(main)

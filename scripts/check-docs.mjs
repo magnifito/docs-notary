@@ -47,16 +47,17 @@
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
-import { join, dirname, resolve, relative } from 'node:path'
-import { runDirect } from './docs-run.mjs'
-import { flagValues } from './docs-args.mjs'
-import { EVIDENCE_PATH, LIST_FIELDS, SCALAR_FIELDS, parseFrontmatter } from './docs-frontmatter.mjs'
+import { join } from 'node:path'
+import { runDirect, runMain } from './docs-run.mjs'
+import { readArgs } from './docs-args.mjs'
+import { EVIDENCE_PATH, LIST_FIELDS, SCALAR_FIELDS, fieldSpan, parseFrontmatter } from './docs-frontmatter.mjs'
+import { canonicalBody, documentLinks } from './docs-links.mjs'
 import { loadConfig } from './docs-config.mjs'
 import { isIsoDate, today } from './docs-dates.mjs'
 import { isExempt, kindForPath, moduleForPath, pathHygieneErrors, reservedStatuses, statusForKind } from './docs-taxonomy.mjs'
-import { changedPaths, existsCaseExact, listDocs, mergeBase, refExists, renamedFrom, repoRoot, showAtRef, showLastInRange, touchedInRange } from './docs-fs.mjs'
+import { changedPaths, existsCaseExact, listDocs, mergeBase, refExists, renamedFrom, repoRoot, requireDocsDir, showAtRef, showLastInRange, touchedInRange } from './docs-fs.mjs'
 import { renderIndex } from './gen-docs-index.mjs'
-import { LOCK_FILE, LOCK_UNREADABLE, hashEvidence, parsePathEvidence, readLock } from './verify-docs.mjs'
+import { LOCK_FILE, LOCK_UNREADABLE, hashEvidence, parsePathEvidence, readLock, shellOperator } from './verify-docs.mjs'
 
 /**
  * Evidence entries are the one field whose VALUE the gate inspects, because an
@@ -67,7 +68,10 @@ import { LOCK_FILE, LOCK_UNREADABLE, hashEvidence, parsePathEvidence, readLock }
  */
 function evidenceError(entry, exists, runners) {
   const first = entry.trim().split(/\s+/)[0]
-  if (runners.includes(first)) return null
+  if (runners.includes(first)) {
+    const operator = shellOperator(entry)
+    return operator ? `"${entry}" contains ${operator} — name one command, or put the steps in a script` : null
+  }
   const match = entry.trim().match(EVIDENCE_PATH)
   if (!match) {
     return `"${entry}" is not a path or a command — start it with ${runners.join('/')} or name a file`
@@ -77,6 +81,9 @@ function evidenceError(entry, exists, runners) {
   if (!exists(match[1].replace(/\/$/, ''))) return `"${entry}" names ${match[1]}, which does not exist`
   return null
 }
+
+/** How many moved evidence entries one `evidence-lock` warning names. */
+const LOCK_SHOWN = 3
 
 /**
  * The status graph. An edge is a move a document may make on its own: a
@@ -99,7 +106,8 @@ export const TRANSITIONS = {
  * @param {object} [config] resolved configuration; loaded from `root` by default
  * @param {{base?: string, now?: Date}} [options] `base` is a git ref the tree is
  *   compared against — without it the git-aware assertions do not run at all
- * @returns {{rule: string, file: string, field: string, message: string, severity: string}[]}
+ * @returns {{rule: string, file: string, field: string, message: string, severity: string, line?: number}[]}
+ *   `line` is 1-based and present when the violation has a place in the file
  */
 export function checkDocs(root, config = loadConfig(root), options = {}) {
   const violations = []
@@ -109,7 +117,19 @@ export function checkDocs(root, config = loadConfig(root), options = {}) {
   const basenames = new Map()
   const listings = new Map()
   const exists = (target) => existsCaseExact(root, target, listings)
-  const add = (rule, file, field, message) => violations.push({ rule, file, field, message })
+  // The document being checked, for `lineOf`. A field that is missing has no
+  // line of its own, so it is reported on the first line of the file.
+  let current = null
+  const lineOf = (field, entry) => {
+    if (!current) return undefined
+    const span = fieldSpan(current.lines, field)
+    if (!span) return 1
+    // `lines` starts after the opening fence, which is line 1.
+    const within = entry ? current.lines.slice(span.start, span.end).findIndex((line) => line.includes(entry)) : 0
+    return span.start + Math.max(within, 0) + 2
+  }
+  const add = (rule, file, field, message, line = lineOf(field)) =>
+    violations.push({ rule, file, field, message, ...(line ? { line } : {}) })
   const reserved = reservedStatuses(config)
   // Read once: every document's lock rows come out of the same file. A repo
   // that has never run `verify` has no lock, and no `evidence-lock` warnings.
@@ -132,13 +152,15 @@ export function checkDocs(root, config = loadConfig(root), options = {}) {
   const renames = options.base ? renamedFrom(root, baseSha) : null
 
   for (const path of listDocs(root, config)) {
+    current = null
     // 3. path hygiene — the check that makes `Tracking & Attribution` unrepeatable
     for (const message of pathHygieneErrors(path, config)) add('path', path, 'path', message)
 
     if (isExempt(config, path)) continue
 
     const source = readFileSync(join(root, path), 'utf8')
-    const { data, body, present, error } = parseFrontmatter(source)
+    const { data, body, raw, present, error } = parseFrontmatter(source)
+    current = { lines: raw.split('\n') }
 
     // 1. frontmatter present
     if (!present) {
@@ -271,10 +293,11 @@ export function checkDocs(root, config = loadConfig(root), options = {}) {
     // 8b. evidence entries are paths that exist, or commands.
     if (Array.isArray(data.evidence)) {
       const locked = lock.entries[path] ?? {}
+      const moved = []
       for (const entry of data.evidence) {
         const message = evidenceError(entry, exists, config.evidenceRunners)
         if (message) {
-          add('evidence', path, 'evidence', message)
+          add('evidence', path, 'evidence', message, lineOf('evidence', entry))
           continue // a path that no longer exists is already the bigger defect
         }
         // 8d. evidence-lock — the entry still exists, but what it points at is
@@ -282,23 +305,32 @@ export function checkDocs(root, config = loadConfig(root), options = {}) {
         // silently keeping the old `verified_on` is not.
         const parsed = locked[entry] ? parsePathEvidence(entry) : null
         if (!parsed) continue
-        const current = hashEvidence(root, parsed)
-        const fix = `run \`docs-notary verify --only ${path} --stamp\``
+        const hash = hashEvidence(root, parsed)
         // A null hash on a path the `evidence` check just passed means the file
         // shrank past the named line. That is drift, not "nothing to compare" —
         // reading it as the latter is how a claim outlives its evidence.
-        if (current === null) {
-          add('evidence-lock', path, 'evidence', `"${entry}" names a line past the end of the file since it was verified — ${fix}`)
-        } else if (current !== locked[entry]) {
-          add('evidence-lock', path, 'evidence', `"${entry}" changed since it was verified — ${fix}`)
-        }
+        if (hash === null) moved.push(`${entry} (line is past the end of the file)`)
+        else if (hash !== locked[entry]) moved.push(entry)
+      }
+      // One warning per document, however many entries moved: the remedy is one
+      // `verify` run either way, and a warning per entry buried every other
+      // rule in trees that cite many files.
+      if (moved.length > 0) {
+        const shown = moved.slice(0, LOCK_SHOWN).join(', ')
+        const more = moved.length > LOCK_SHOWN ? ` and ${moved.length - LOCK_SHOWN} more` : ''
+        add(
+          'evidence-lock',
+          path,
+          'evidence',
+          `${moved.length} of ${data.evidence.length} evidence entries changed since verified: ${shown}${more} — run \`docs-notary verify --only ${path} --stamp\``,
+        )
       }
     }
 
     // 8c. `changes` names state documents. Deferred to a second pass because it
     // needs every document's kind, and this loop has only seen part of the tree.
     if (Array.isArray(data.changes)) {
-      for (const target of data.changes) changeTargets.push({ path, target })
+      for (const target of data.changes) changeTargets.push({ path, target, line: lineOf('changes', target) })
     }
 
     // Every document's own `updated`, for the 12 pass below: the upstream half
@@ -311,7 +343,7 @@ export function checkDocs(root, config = loadConfig(root), options = {}) {
       if (!exists(target)) {
         add('implements', path, 'implements', `points at "${target}", which does not exist`)
       }
-      implementsPairs.push({ path, target, updated: data.updated })
+      implementsPairs.push({ path, target, updated: data.updated, line: lineOf('updated') })
     }
 
     // 6. superseded implies a live superseded_by
@@ -397,7 +429,7 @@ export function checkDocs(root, config = loadConfig(root), options = {}) {
       if ((data.promoted_from || crossedTier) && !archived) {
         const priorSource = before ?? showLastInRange(root, baseSha, 'HEAD', originPath)
         const where = before === null ? 'before this branch moved it' : `at ${options.base}`
-        if (priorSource !== null && parseFrontmatter(priorSource).body.trim() === body.trim()) {
+        if (priorSource !== null && canonicalBody(config, originPath, parseFrontmatter(priorSource).body) === canonicalBody(config, path, body)) {
           add('promoted-verbatim', path, 'promoted_from', `body is identical to ${originPath} ${where} — rewrite the prose to describe this product`)
         }
       }
@@ -410,24 +442,24 @@ export function checkDocs(root, config = loadConfig(root), options = {}) {
     if (data.status === 'shipped' && !data.code) add('shipped-code', path, 'code', 'status is `shipped` but no `code:` names the implementation')
 
     // 5a. dead links inside the doc body — relative, or root-relative `<docsDir>/...`
-    for (const target of markdownLinks(body)) {
-      const resolved = target.startsWith(`${config.docsDir}/`)
-        ? target
-        : relative(root, resolve(join(root, dirname(path)), target)).split(/[\\/]/).join('/')
-      if (!exists(resolved)) add('link', path, 'link', `dead link -> ${target}`)
+    const bodyLine = source.slice(0, source.length - body.length).split('\n').length
+    for (const { target, resolved, start } of documentLinks(config, path, body)) {
+      const line = bodyLine + body.slice(0, start).split('\n').length - 1
+      if (!exists(resolved)) add('link', path, 'link', `dead link -> ${target}`, line)
     }
   }
+  current = null
 
   // 8c, second pass. A `changes` target must exist AND be a reflection document;
   // a todo pointing at another todo describes no reality and can never close.
-  for (const { path, target } of changeTargets) {
+  for (const { path, target, line } of changeTargets) {
     if (!exists(target)) {
-      add('changes', path, 'changes', `points at "${target}", which does not exist`)
+      add('changes', path, 'changes', `points at "${target}", which does not exist`, line)
       continue
     }
     const targetKind = kindForPath(config, target)
     if (targetKind !== 'state') {
-      add('changes', path, 'changes', `points at "${target}", which is kind "${targetKind ?? 'none'}" — changes must name state documents`)
+      add('changes', path, 'changes', `points at "${target}", which is kind "${targetKind ?? 'none'}" — changes must name state documents`, line)
     }
   }
 
@@ -435,10 +467,10 @@ export function checkDocs(root, config = loadConfig(root), options = {}) {
   // document's `updated` and cannot run inside the loop. A target outside the
   // docs tree has no `updated` to compare and is silently skipped; ISO dates
   // sort lexically, which is why the comparison is a plain string one.
-  for (const { path, target, updated } of implementsPairs) {
+  for (const { path, target, updated, line } of implementsPairs) {
     const upstream = updatedByPath.get(target)
     if (upstream && updated && isIsoDate(upstream) && isIsoDate(updated) && upstream > updated) {
-      add('upstream', path, 'updated', `${target} was updated ${upstream}, after this document (${updated}) — re-read it and bump updated`)
+      add('upstream', path, 'updated', `${target} was updated ${upstream}, after this document (${updated}) — re-read it and bump updated`, line)
     }
   }
 
@@ -479,25 +511,6 @@ export function applySeverity(config, violations) {
 /** The configured path prefix of a tier kind, for error messages. */
 function tierPrefix(config, kind) {
   return config.tiers.find(([, k]) => k === kind)?.[0] ?? `${kind}/`
-}
-
-/**
- * `.md` targets of Markdown links: inline `[x](target)` and reference-style
- * definitions `[ref]: target` (checked at the definition, which covers every
- * use of the reference). Relative or root-relative `<docsDir>/...` only —
- * http(s), mailto, anchors and absolute paths are skipped.
- */
-function markdownLinks(body) {
-  const out = []
-  const push = (raw) => {
-    const target = raw.split('#')[0]
-    if (!target || !target.endsWith('.md')) return
-    if (/^([a-z]+:)?\/\//i.test(target) || target.startsWith('mailto:') || target.startsWith('/')) return
-    out.push(target)
-  }
-  for (const match of body.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)) push(match[1])
-  for (const match of body.matchAll(/^\[[^\]]+\]:[ \t]+(\S+)/gm)) push(match[1])
-  return out
 }
 
 /**
@@ -581,12 +594,21 @@ export function escapeProperty(value) {
 }
 
 export function main() {
+  // The command line is read BEFORE anything else runs, `--json` included: one
+  // the gate cannot parse has no output contract to honour yet, and a flag that
+  // silently vanished is a gate reporting green on rules it never ran.
+  const { flags } = readArgs('check', 'check [--base <ref>] [--format text|github] [--json] [--all]', {
+    values: ['--base', '--format'],
+    booleans: ['--json', '--all'],
+  })
   const root = repoRoot()
-  // Both value flags are read BEFORE anything else runs, `--json` included: a
-  // command line the gate cannot parse has no output contract to honour yet,
-  // and a `--base` that silently vanished is a gate reporting green on rules it
-  // never ran.
-  const flags = flagValues('check', process.argv, ['--base', '--format'])
+  const config = loadConfig(root)
+  requireDocsDir(root, config)
+  const format = flags['--format'] ?? 'text'
+  if (format !== 'text' && format !== 'github') {
+    console.error(`usage: check --format text|github — "${format}" is not a format`)
+    process.exit(2)
+  }
   const base = flags['--base']
   // A base that does not resolve is refused rather than ignored. On a shallow
   // CI checkout `origin/main` is often not fetched, and quietly dropping the
@@ -595,53 +617,48 @@ export function main() {
     console.error(`check-docs: base ref "${base}" does not resolve — fetch it or omit --base`)
     process.exit(2)
   }
-  const violations = checkDocs(root, undefined, { base })
-  const cap = process.argv.includes('--all') ? Infinity : PRINT_CAP
+  const violations = checkDocs(root, config, { base })
+  const cap = flags['--all'] ? Infinity : PRINT_CAP
   // Warnings are advisory: they are always printed in full and never decide the
   // exit code, so a `warn` rule can be adopted before it is enforced.
   const errors = violations.filter((violation) => violation.severity === 'error')
   const warnings = violations.filter((violation) => violation.severity === 'warn')
+  process.exitCode = errors.length === 0 ? 0 : 1
 
   // Machine-readable modes come first, and each one owns the whole output: a
   // consumer parsing stdout must not have to strip the human report out of it.
   // Both carry warnings (with their severity) and both exit exactly as the text
   // mode would, so switching format never changes whether the gate blocks.
-  if (process.argv.includes('--json')) {
+  if (flags['--json']) {
     const report = { ok: errors.length === 0, errors: errors.length, warnings: warnings.length, violations }
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`)
-    process.exit(errors.length === 0 ? 0 : 1)
+    return
   }
 
-  const format = flags['--format'] ?? 'text'
   if (format === 'github') {
     for (const violation of violations) {
       const level = violation.severity === 'error' ? 'error' : 'warning'
       // `(repo)` is the pseudo-file of the cross-tree reference scan: there is
-      // no line for Actions to annotate, so the property is left off entirely.
-      const file = violation.file === '(repo)' ? '' : `file=${escapeProperty(violation.file)},`
+      // nothing for Actions to annotate, so both properties are left off.
+      const line = violation.line ? `line=${violation.line},` : ''
+      const file = violation.file === '(repo)' ? '' : `file=${escapeProperty(violation.file)},${line}`
       const body = `${escapeData(violation.field)} — ${escapeData(violation.message)}`
       process.stdout.write(`::${level} ${file}title=${escapeProperty(violation.rule)}::${body}\n`)
     }
-    process.exit(errors.length === 0 ? 0 : 1)
+    return
   }
-  if (format !== 'text') {
-    console.error(`usage: check --format text|github — "${format}" is not a format`)
-    process.exit(2)
-  }
-
   for (const { rule, file, field, message } of warnings) {
     console.error(`${file}:${field} — ${message} [${rule}, warn]`)
   }
   if (errors.length === 0) {
     console.log(warnings.length === 0 ? 'check-docs: OK' : `check-docs: OK (${warnings.length} warning(s))`)
-    process.exit(0)
+    return
   }
   for (const { rule, file, field, message } of errors.slice(0, cap)) {
     console.error(`${file}:${field} — ${message} [${rule}]`)
   }
   if (errors.length > cap) console.error(`… and ${errors.length - cap} more`)
   console.error(`\ncheck-docs FAILED — ${errors.length} violation(s).`)
-  process.exit(1)
 }
 
-if (runDirect(import.meta.url)) main()
+if (runDirect(import.meta.url)) runMain(main)

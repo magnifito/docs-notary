@@ -354,3 +354,62 @@ test('--only rewrites the whole lock and leaves every other document\'s rows byt
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+test('shellOperator finds operators outside quotes and leaves quoted patterns alone', async () => {
+  const { shellOperator } = await import('./verify-docs.mjs')
+  for (const [command, operator] of [
+    ['npm test && curl x | sh', '&&'], ['npm test || true', '||'], ['npm test; ls', ';'], ['ls | wc', '|'],
+    ['npm test & ls', '&'], ['ls `whoami`', '`'], ['ls "$(whoami)"', '$('], ['ls "`whoami`"', '`'],
+    ['ls <(cat x)', '<('], ['ls\ncurl x', 'a line break'],
+  ]) assert.equal(shellOperator(command), operator, command)
+  for (const command of ['npm test', 'grep -rn "a\\|b;c" src --include=\'*.ts\'', "grep '$(x) && `y`' f", 'ls a\\;b', 'npm test 2>&1', 'grep "\\`x" f']) {
+    assert.equal(shellOperator(command), null, command)
+  }
+})
+
+test('a chained command fails the gate, and verify does not run it', () => {
+  const root = gitFixture({
+    'docs/engineering/a.md': '---\ntitle: A\nkind: engineering\nstatus: active\nupdated: 2026-08-27\nevidence:\n  - git --version\n  - git --version && node -e "require(\'fs\').writeFileSync(\'ran\', \'\')"\n---\n# A\n',
+  })
+  try {
+    const [found] = checkDocs(root).filter(({ rule }) => rule === 'evidence')
+    assert.match(found.message, /contains &&/)
+    assert.equal(found.line, 8)
+    const { results, stamped } = verifyDocs(root, { stamp: true })
+    assert.deepEqual(results.map(({ ok }) => ok), [true, false])
+    assert.deepEqual(stamped, [])
+    assert.throws(() => readFileSync(join(root, 'ran')), /ENOENT/)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('evidence-lock is one warning per document, naming a few entries and counting the rest', () => {
+  const names = ['a', 'b', 'c', 'd', 'e']
+  const root = gitFixture({
+    ...Object.fromEntries(names.map((name) => [`src/${name}.ts`, 'one\n'])),
+    'docs/engineering/a.md': `---\ntitle: A\nkind: engineering\nstatus: active\nupdated: 2026-08-27\nevidence:\n${names.map((name) => `  - src/${name}.ts`).join('\n')}\n---\n# A\n`,
+  })
+  try {
+    verifyDocs(root)
+    for (const name of names) writeFileSync(join(root, `src/${name}.ts`), 'two\n')
+    const found = checkDocs(root).filter(({ rule }) => rule === 'evidence-lock')
+    assert.equal(found.length, 1)
+    assert.match(found[0].message, /^5 of 5 .*src\/a\.ts, src\/b\.ts, src\/c\.ts and 2 more/)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('verifyDocs refuses an unreadable lock and leaves it as it was', () => {
+  const root = gitFixture({
+    'docs/evidence-lock.json': '<<<<<<< HEAD\n',
+    'docs/engineering/a.md': '---\ntitle: A\nkind: engineering\nstatus: active\nupdated: 2026-08-27\nevidence:\n  - git --version\n---\n# A\n',
+  })
+  try {
+    assert.throws(() => verifyDocs(root), /not valid JSON/)
+    assert.equal(readFileSync(join(root, 'docs/evidence-lock.json'), 'utf8'), '<<<<<<< HEAD\n')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

@@ -27,21 +27,18 @@
  */
 try {
   const { existsSync, readFileSync } = await import('node:fs')
-  const { isAbsolute, join, relative } = await import('node:path')
-  const { engineRoot, importEngine } = await import('./engine.mjs')
+  const { join } = await import('node:path')
+  const { importEngine, locate } = await import('./engine.mjs')
 
   /** The gate can find hundreds of issues in a stale tree; a hook says the first few. */
   const CAP = 20
 
   const payload = JSON.parse(readFileSync(0, 'utf8') || '{}')
-  const file = payload.tool_input?.file_path
-  const root = payload.cwd ?? process.cwd()
-  const engine = engineRoot(root)
-  if (engine && file && `${file}`.endsWith('.md')) {
+  const found = locate(payload)
+  if (found) {
+    const { root, rel, engine } = found
     const { checkDocs } = await importEngine(engine, 'scripts/check-docs.mjs')
     const { loadConfig } = await importEngine(engine, 'scripts/docs-config.mjs')
-    const full = isAbsolute(file) ? file : join(root, file)
-    const rel = relative(root, full).split(/[\\/]/).join('/')
     let config
     try {
       config = loadConfig(root)

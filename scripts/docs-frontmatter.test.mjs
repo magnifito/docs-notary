@@ -125,3 +125,16 @@ test('patchScalar replaces in place, inserts after the first anchor present, and
   const nested = 'title: X\nmeta:\n  status: nested\nstatus: draft'
   assert.equal(patchScalar(nested, 'status', 'active', ['title']), 'title: X\nmeta:\n  status: nested\nstatus: active')
 })
+
+test('patchScalar writes the value literally, `$` patterns included', async () => {
+  const { patchScalar } = await import('./docs-frontmatter.mjs')
+  assert.equal(patchScalar('title: T\nsummary: old', 'summary', "costs $& and $' today", []), "title: T\nsummary: costs $& and $' today")
+  assert.equal(patchScalar('title: a $& b', 'kind', 'plan', ['title']), 'title: a $& b\nkind: plan')
+})
+
+test('patchScalar replaces a multi-line value whole, and inserts after one', async () => {
+  const { patchScalar } = await import('./docs-frontmatter.mjs')
+  const raw = 'title: T\nsummary: >\n  one\n\n  two\nstatus: draft\nevidence:\n- a\n- b\nupdated: 2026-08-27'
+  assert.equal(patchScalar(raw, 'summary', 'new', []), 'title: T\nsummary: new\nstatus: draft\nevidence:\n- a\n- b\nupdated: 2026-08-27')
+  assert.ok(patchScalar(raw, 'kind', 'plan', ['summary']).includes('  two\nkind: plan\nstatus'))
+})
