@@ -38,6 +38,7 @@ promote it into `product/` first.
   `check` (the blocking gate; `--json`, `--format github`, `--base <ref>` for the history-aware
   rules), `verify` (runs command evidence, hashes path evidence,
   `--stamp` sets `verified_on`), `doctor` (does CI or a git hook run the gate, are the hooks live), `impact` (which documents claim the changed paths), `context` and
-  `export` (documents with an authority banner; JSONL per heading for RAG), `gen`, `fix`, `advisory`,
+  `export` (documents with an authority banner; JSONL per heading for RAG), `gen`, `fix`, `advisory`
+  (drift report, for the tree or the paths given),
   `migrate`. Node 20+, one dependency (`yaml`).
 - [GitHub](https://github.com/magnifito/docs-notary): Apache-2.0.

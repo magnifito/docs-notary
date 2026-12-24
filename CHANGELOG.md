@@ -5,6 +5,26 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.0] - 2026-12-24
+
+The five skills cover more situations, and trees that do not use the defaults.
+
+### Added
+
+- `advisory` takes documents and folders, and then lists every finding instead of the first 20. A path
+  with no document under it exits 2.
+- `docs-audit` can cover one document, a folder, or what a branch changed. A question gets a report and
+  no changes. It also covers `context` and `export`.
+- `docs-sort` covers new documents, through `new`.
+- `docs-gate` and `docs-audit` run `doctor`, so an adopted tree whose gate nobody runs is noticed.
+
+### Changed
+
+- A stale index names `docs-notary gen` as the fix. The old message named a script that only vendored
+  installs have.
+- The skills read `docs-system.config.json` first, and work with a custom `docsDir`, custom `tiers` and
+  modules. When no tier fits, they leave the document and say so.
+
 ## [1.6.0] - 2026-12-24
 
 From a review of 1.5.2 and a survey of 26 repositories that use it.
@@ -241,6 +261,7 @@ the surveyed trees changed verdict because of the first two.
 - Optional module axis with `state` / `todo` kinds (`evidence` / `changes` validation).
 - `SKILL.md` agent procedure.
 
+[1.7.0]: https://github.com/magnifito/docs-notary/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/magnifito/docs-notary/compare/v1.5.2...v1.6.0
 [1.5.2]: https://github.com/magnifito/docs-notary/compare/v1.5.1...v1.5.2
 [1.5.1]: https://github.com/magnifito/docs-notary/compare/v1.5.0...v1.5.1

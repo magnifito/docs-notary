@@ -11,7 +11,7 @@ const ADVISORY = join(dirname(fileURLToPath(import.meta.url)), 'check-docs-advis
 const doc = (body, extra = '') => `---\ntitle: T\nkind: engineering\nstatus: active\nupdated: 2026-08-01\n${extra}---\n${body}\n${'filler line\n'.repeat(20)}`
 
 /** Run `steps` against a repository whose first commit holds `files`, then return the advisory report. */
-function report(files, steps) {
+function report(files, steps, args = []) {
   const root = mkdtempSync(join(tmpdir(), 'docs-drift-'))
   const git = (args, date = '2026-08-01') =>
     execFileSync('git', args, {
@@ -33,7 +33,7 @@ function report(files, steps) {
     for (const [path, text] of Object.entries(files)) write(path, text)
     commit('2026-08-01')
     steps({ write, commit, git, read: (path) => readFileSync(join(root, path), 'utf8') })
-    return execFileSync(process.execPath, [ADVISORY], { cwd: root, encoding: 'utf8', env: { ...process.env, GITHUB_STEP_SUMMARY: '' } })
+    return execFileSync(process.execPath, [ADVISORY, ...args], { cwd: root, encoding: 'utf8', env: { ...process.env, GITHUB_STEP_SUMMARY: '' } })
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
@@ -80,4 +80,28 @@ test('a sweep over many documents is not an edit of each', () => {
     commit('2026-08-10')
   })
   assert.match(out, /no `updated:` drift/)
+})
+
+test('a scope narrows the report to its documents and lifts the cap', () => {
+  // One commit per document: a commit touching 20 or more is a sweep, not an edit.
+  const paths = Array.from({ length: 22 }, (_, i) => `docs/plans/d${i}.md`)
+  const files = Object.fromEntries([A, 'docs/plans-old/x.md', ...paths].map((path) => [path, doc('one')]))
+  const steps = ({ write, commit }) => {
+    for (const group of [paths.slice(0, 11), paths.slice(11), [A, 'docs/plans-old/x.md']]) {
+      for (const path of group) write(path, doc('two'))
+      commit('2026-08-10')
+    }
+  }
+  const folder = report(files, steps, ['./docs/plans/'])
+  assert.match(folder, /22 doc\(s\) edited after/)
+  assert.doesNotMatch(folder, /… and|engineering|plans-old/)
+  assert.match(report(files, steps, [A]), /1 doc\(s\) edited after/)
+  assert.match(report(files, steps), /24 doc\(s\)[^]*… and 4 more/)
+})
+
+test('a scope that matches no document is an error, not a clean report', () => {
+  assert.throws(
+    () => report({ [A]: doc('one') }, () => {}, ['docs/plan']),
+    (error) => error.status === 2 && /no document at docs\/plan/.test(error.stderr.toString()) && error.stdout.toString() === '',
+  )
 })

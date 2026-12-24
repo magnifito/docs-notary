@@ -1,6 +1,6 @@
 ---
 name: docs-adopt
-description: Use when a repository has no docs/index.json — its docs tree is unnavigable, misleading or unenforced, and an agent cannot tell whether a document describes something built, committed, or never to be built. Covers first-time setup and the migration of an existing tree. Not for a tree that already has docs/index.json (docs-sort, docs-promote, docs-audit, docs-gate).
+description: Use when a repository has no generated docs index — its docs tree is unnavigable, misleading or unenforced, and an agent cannot tell whether a document describes something built, committed, or never to be built. Covers first-time setup and the migration of an existing tree. Not for a tree that has one, in docs/ or a configured docsDir (docs-sort, docs-promote, docs-audit, docs-gate).
 ---
 
 # Adopt the documentation system
@@ -13,7 +13,7 @@ The problem this solves is not tidiness. A tree with no metadata has one default
 agent greps for a feature, finds a confident specification, and implements something the project
 never committed to. `status: reference` is the field that makes "not a commitment" machine-detectable.
 
-**Stop if `docs/index.json` exists.** The tree is adopted. A stray with no frontmatter is docs-sort,
+**Stop if `docs/index.json` exists,** or `<docsDir>/index.json` when `docs-system.config.json` sets one. The tree is adopted. A stray with no frontmatter is docs-sort,
 moving or promoting one is docs-promote, cleaning up is docs-audit, a red gate is docs-gate.
 
 ## 1. Survey before proposing anything

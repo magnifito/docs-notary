@@ -40,7 +40,7 @@ into an explicitly non-binding idea bank, and it is checkable by machine.
 | `schema/docs-system.config.schema.json` | JSON Schema for `docs-system.config.json`: editor completion and validation of every key. |
 | `scripts/docs-config.mjs` | Per-project configuration, with defaults that need no config file. |
 | `scripts/*.test.mjs` | The test suite, over throwaway fixture trees, some of them real git repositories. It runs in this repository's CI and is not part of the package. |
-| `skills/` | Five skills an agent picks by situation: `docs-adopt` (first-time setup and migration), `docs-sort` (file and stamp documents other tools wrote), `docs-promote` (promote, move, supersede), `docs-audit` (periodic judgement: advisory, verify, impact), `docs-gate` (fix a red gate). |
+| `skills/` | Five skills an agent picks by situation: `docs-adopt` (first-time setup and migration), `docs-sort` (place new documents, file and stamp the ones other tools wrote), `docs-promote` (promote, move, supersede), `docs-audit` (are they still true: the tree, a folder, one document or a branch; also hands documents to other agents), `docs-gate` (fix a red gate). |
 | `templates/` | The migration map to fill in, and the `docs/README.md` contract to adapt. |
 | `cli/cli.mjs` | Package entry point — `docs-notary init\|new\|mv\|check\|doctor\|verify\|advisory\|impact\|context\|export\|gen\|fix\|migrate` — for npm-based installs. |
 | `docs/` | This repo's own gated tree; `engineering/design.md` is the full design: the problem, the rejected alternatives, and the limitations that survived implementation. |
@@ -180,7 +180,7 @@ npx docs-notary verify --only docs/<tier>/<name>.md --stamp   # run the evidence
 npx docs-notary impact --base origin/main   # which documents claim the changed paths
 npx docs-notary context --kind product --status active --max-chars 40000
 npx docs-notary export --status shipped > docs.jsonl
-npx docs-notary advisory              # non-blocking drift report
+npx docs-notary advisory              # non-blocking drift report; add documents or folders to narrow it
 npx docs-notary fix                   # restamp kind/module after moves
 ```
 

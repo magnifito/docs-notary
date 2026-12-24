@@ -18,6 +18,12 @@ test('values are read as the next token or after an equals sign', () => {
   assert.equal(parseArgs(['--title=a=b'], SPEC).flags['--title'], 'a=b')
 })
 
+test('a command may take folders, as many as given', () => {
+  const spec = { paths: Infinity, folders: true }
+  assert.deepEqual(parseArgs(['docs/plans', 'docs/a.md', 'docs/b/'], spec).paths, ['docs/plans', 'docs/a.md', 'docs/b/'])
+  assert.throws(() => parseArgs(['docs/plans', '--nope'], spec), UsageError)
+})
+
 test('what a command does not understand is refused', () => {
   for (const args of [['--nope'], ['--status'], ['--status', '--adopt'], ['--adopt=yes'], ['notes.txt'], ['a.md', 'b.md', 'c.md']]) {
     assert.throws(() => parseArgs(args, SPEC), UsageError, args.join(' '))

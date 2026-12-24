@@ -1,12 +1,20 @@
 ---
 name: docs-promote
-description: Use when a document in a repository with docs/index.json must change authority or place — promote a reference document into product or engineering scope, move a file between tiers, take a plan from draft to active to shipped, supersede or archive one. Not for a stray with no frontmatter (docs-sort) or a red gate (docs-gate).
+description: Use when a document in a repository with a generated docs index (docs/index.json or its configured docsDir) must change authority or place — promote a reference document into product or engineering scope, move a file between tiers, take a plan from draft to active to shipped, supersede or archive one. Not for a stray with no frontmatter (docs-sort) or a red gate (docs-gate).
 ---
 
 # Promote, move, or retire a document
 
 Authority is not a folder. A document's tier and status say how much weight a reader gives it, so
 a move is a claim, and `check --base` verifies the claim against the branch's history.
+
+**Read `docs-system.config.json` at the repository root first.** If it exists, its `docsDir` replaces
+`docs/` and its `tiers` (`[path prefix, kind]` pairs) replace the default paths used below; a key
+ending in `+` extends the default list instead. `tierStatus` forces
+a status per kind. No file means the defaults apply.
+
+A project may have no `product/` tier. Then promote into the tier whose kind means agreed work or
+current fact, and if none does, ask the user where committed scope lives.
 
 ## 1. Nothing in `reference/` may be implemented directly
 
@@ -19,7 +27,8 @@ docs-notary mv docs/reference/<name>.md docs/product/<name>.md
 ```
 
 Run these as `npx docs-notary …` (npm install) or `node scripts/<script>.mjs` (vendored — the script names differ from the command names: `check` is `check-docs.mjs`, `new` is `new-doc.mjs`, `mv` is `mv-doc.mjs`, `gen` is `gen-docs-index.mjs`); a bare
-`docs-notary` is on PATH only inside an npm script.
+`docs-notary` is on PATH only inside an npm script. Use the
+project's own install, not the scripts in this plugin: the versions can differ.
 
 `mv` is `git mv` plus a restamp: it sets `kind` and `module` for the destination, and sets `status`
 to the destination tier's forced status if it has one, else `--status`, else `draft` when leaving

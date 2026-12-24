@@ -5,6 +5,11 @@ description: Use when docs-notary check fails — "check-docs FAILED", a GitHub 
 
 # Fix a red gate
 
+**Read `docs-system.config.json` at the repository root first.** If it exists, its `docsDir` replaces
+`docs/` and its `tiers` (`[path prefix, kind]` pairs) replace the default paths used below; a key
+ending in `+` extends the default list instead. `rules`
+holds the severities. No file means the defaults apply.
+
 Every violation ends with a rule id in brackets: `docs/<tier>/<name>.md:field — reason [rule]`. The
 id is the key to this table. Fix the cause the row names; do not edit the index by hand, and do not
 change a rule's severity to get a green run.
@@ -14,7 +19,8 @@ docs-notary check --json     # the same list, one object per violation, for a lo
 ```
 
 Run these as `npx docs-notary …` (npm install) or `node scripts/<script>.mjs` (vendored — the script names differ from the command names: `check` is `check-docs.mjs`, `new` is `new-doc.mjs`, `mv` is `mv-doc.mjs`, `gen` is `gen-docs-index.mjs`); a bare
-`docs-notary` is on PATH only inside an npm script.
+`docs-notary` is on PATH only inside an npm script. Use the
+project's own install, not the scripts in this plugin: the versions can differ.
 
 Errors exit 1 and end `[rule]`; warnings print in full, exit 0 unless the project raised them, and
 end `[rule, warn]`. The cross-tree half of `link` — a tracked file outside the docs tree naming a
@@ -68,6 +74,17 @@ Installed as a plugin, `docs-notary` re-runs the gate on the whole tree after ev
 MultiEdit that touches a `.md` file under the docs directory of an adopted tree (`<docsDir>/index.json`
 must already exist). It reports the count of errors and warnings, plus up to 20 violation lines. Fix
 errors before the next edit; a warning is a thing to go fix, not a reason to stop. The hooks run the engine the host repository installed (`node_modules/@puralex/docs-notary`), or the plugin's own copy only in a clone where `yaml` resolves; a plugin install is a bare clone, so on the vendored route both hooks are silent.
+
+## Is anything running the gate?
+
+If you found the failure by running `check` yourself, ask why nobody saw it:
+
+```bash
+docs-notary doctor     # since 1.6.0
+```
+
+`fail gate` means no CI file or git hook runs `check`. Tell the user, and offer to wire it in
+(docs-adopt has the steps). Do not edit CI unasked.
 
 ## Before you finish
 

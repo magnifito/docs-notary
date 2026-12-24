@@ -1,14 +1,22 @@
 ---
 name: docs-sort
-description: Use when documents in a repository with docs/index.json sit in the wrong place or carry no frontmatter — a file another skill or agent wrote under docs/superpowers/ or any path under no tier, a "frontmatter — missing" gate error, an untagged document the index does not list. Not for a document already in the tree that needs a new tier or status (docs-promote).
+description: Use when writing a new document (runbook, plan, spec, ADR, design) in a repository with a generated docs index (docs/index.json or its configured docsDir), or when one sits in the wrong place or has no frontmatter — written by another tool under docs/superpowers/, under no tier, a "frontmatter — missing" gate error. Not for changing the tier or status of a sorted document (docs-promote).
 ---
 
-# Sort stray documents
+# Sort stray documents, and place new ones
 
 Other tools write documents where they like: superpowers puts plans under `docs/superpowers/plans/`
 and designs under `docs/superpowers/specs/`; an agent drops a `NOTES.md` next to the code. The gate
 lists them, the index does not, and nothing says how much weight a reader should give them.
 Sorting is three things: the right tier, a frontmatter block a command wrote, a regenerated index.
+
+**Read `docs-system.config.json` at the repository root first.** If it exists, its `docsDir` replaces
+`docs/` and its `tiers` (`[path prefix, kind]` pairs) replace the default paths used below; a key
+ending in `+` extends the default list instead. `tierStatus` forces
+a status per kind, and `requiredFields` names what a kind demands. No file means the defaults apply.
+
+Writing a new document rather than filing an existing one? Pick the tier in step 2, then use `new` in
+step 3.
 
 ## 1. Find the strays
 
@@ -19,7 +27,8 @@ git ls-files --others --exclude-standard '*.md'     # untracked Markdown anywher
 
 Run these as `npx docs-notary …` (npm install) or `node scripts/<script>.mjs` (vendored — the
 script names differ from the command names: `check` is `check-docs.mjs`, `mv` is `mv-doc.mjs`,
-`gen` is `gen-docs-index.mjs`); a bare `docs-notary` is on PATH only inside an npm script.
+`new` is `new-doc.mjs`, `gen` is `gen-docs-index.mjs`); a bare `docs-notary` is on PATH only inside an npm script. Use the
+project's own install, not the scripts in this plugin: the versions can differ.
 
 The gate walks only the docs directory. A document outside it is invisible to `check`, which is
 what the second command is for. A document inside it with a block but under no tier fails
@@ -37,10 +46,31 @@ Read the document. Never file it from its filename or the directory another tool
 | Captured from elsewhere — a vendor page, a competitor's spec, a pasted article | `reference/` | forced `reference` |
 | Replaced by a newer document | `archive/`, with `superseded_by` | forced `superseded` |
 
+Under custom `tiers`, match the authority in the first column, not the path in the second:
+
+- Find the tier whose `kind` carries that authority. A `state` kind is what the system is today; a
+  `todo` kind is what is wanted.
+- With modules (`modules/*/…`), the module is the product area the document is about. Use a key from
+  `modules`, or `platformKey` when it cuts across them.
+- **No tier fits: leave the file and say so.** Adding a tier is the project's decision. Do not file
+  committed scope as a plan because the project has no `product/`.
+
 A document you cannot place stays where it is. Tell the user what it is and why it did not fit;
 never guess a tier to make the gate green.
 
 ## 3. Move and stamp with one command
+
+A document that does not exist yet:
+
+```bash
+docs-notary new docs/<tier>/<name>.md --title "Title" --summary "One line." [--status active]
+```
+
+`new` writes the block and a heading, and regenerates the index; write the body under it. It does not
+fill fields the project requires for the kind (`requiredFields`), so add those before running the
+gate. It refuses a path that exists.
+
+A document that exists:
 
 ```bash
 docs-notary mv docs/superpowers/plans/<date>-<name>.md docs/plans/<name>.md --adopt --summary "One line."
