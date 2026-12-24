@@ -13,7 +13,7 @@ The populated tiers:
 |---|---|
 | `engineering/` | How this system works and why — the design record with its rejected alternatives and known limitations. |
 | `engineering/adr/` | Architecture decision records (`kind: adr`), one per decision that was reversed or is worth defending later. |
-| `plans/` | Work in flight — the debt and improvement backlog. |
+| `plans/` | Work in flight: the backlog and the current work order. Finished plans are deleted; the changelog and git history keep the record. |
 
 The agent-facing procedure lives in [`skills/`](../skills/) at the repository root, one directory
 per skill, because Claude Code loads `skills/<name>/SKILL.md`. Frontmatter, tiers and the gate's

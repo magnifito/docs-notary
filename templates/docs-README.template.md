@@ -5,7 +5,7 @@ Topic is the second level, inside each tier.
 
 **Agents: read [`index.json`](index.json) first and filter by `kind` and `status`. Never grep this
 tree blind.** [`INDEX.md`](INDEX.md) is the same data for humans. Both are generated — run
-`node scripts/gen-docs-index.mjs` after adding, moving or restatusing a document; never hand-edit
+the `gen:docs-index` script after adding, moving or restatusing a document; never hand-edit
 them.
 
 ## The tiers
@@ -70,14 +70,14 @@ reference/   →   product/    →   plans/   →   plans/done/
 
 ## The gate
 
-The `lint:docs` script (`scripts/check-docs.mjs`) is a blocking step of this project's quality
+The `lint:docs` script is a blocking step of this project's quality
 gate. It asserts frontmatter is present and valid, that `kind` agrees with the path, that status
 agrees with the tier, that paths are kebab-case — an ALL-CAPS basename is legal only for a declared
 sentinel (`README`, `INDEX`, `STATUS`, `ROADMAP`, …) or a declared programme prefix — that no two documents in
 one tier share a basename, that the generated index is fresh, that no Markdown link to a `.md` file
 is dead — inside `docs/` and from every tracked file outside it — and that `superseded` names a
-live replacement. Advisory-only drift reports (`code:` pointers, `updated:` versus git) live in
-`check-docs-advisory.mjs`.
+live replacement. Drift reports (`code:` pointers, `updated:` versus git) never block; they
+come from `lint:docs:advisory`.
 
 The system this tree implements is `docs-notary` — design and rationale in that repository's
 `docs/engineering/design.md`.

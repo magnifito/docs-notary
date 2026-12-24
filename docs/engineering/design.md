@@ -386,9 +386,9 @@ In detail:
      documents. A carve-out that is declared is a system; the same carve-out undeclared is the
      absence of one.
 
-   Two consequences worth knowing before the migration. Renaming for case alone needs **two**
-   `git mv`s through a temporary name, because macOS and Windows are case-insensitive. And for the
-   same reason the gate resolves every link against the real directory listing rather than trusting
+   Two consequences worth knowing before the migration. `git mv` renames for case alone in one step,
+   but a plain `mv` followed by `git add` needs a temporary name, because macOS and Windows are
+   case-insensitive. And for the same reason the gate resolves every link against the real directory listing rather than trusting
    `existsSync`, which reports `./FOO.md` as live after the file became `foo.md` — the tree then
    breaks only on Linux, which is the worst place to find out.
 4. **Index freshness** — regenerate `INDEX.md` and `index.json` in memory, compare against the
@@ -473,7 +473,8 @@ separate, explicitly invoked command.
 The suite ships in the same change and is **wired into the gate as a blocking step**, because a suite
 no runner executes is green exactly once. It uses `node:test` rather than a project's test framework,
 so the scripts stay portable between repositories — their only dependency is the `yaml` package,
-which the host must install.
+which the host must install. The suite runs in this repository only: several test files need `cli/`,
+`hooks/` and `skills/`, so neither the npm package nor a vendored copy carries them.
 
 Fixtures are throwaway trees. Most are not git repositories, which exercises the non-git fallback of
 the tracked-reference scan; a separate file builds real git fixtures, which is the only way to cover
@@ -562,8 +563,9 @@ reference/   →   product/    →   plans/   →   plans/done/
 (inspiration)   (committed)     (active)      (shipped)
 ```
 
-1. `git mv docs/reference/<area>/<feature>/PRD.md docs/product/<feature>.md`
-2. Change `status: reference` to `draft`; add `implements:`.
+1. `docs-notary mv docs/reference/<area>/<feature>/PRD.md docs/product/<feature>.md`, which moves the
+   file, sets `status: draft` and records `promoted_from`.
+2. Add `implements:`.
 3. **Rewrite the prose to describe this product, not the source it was captured from.** Mandatory.
    Promoting a reference document verbatim is the mechanism by which someone else's assumptions
    become your product's requirements.

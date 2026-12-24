@@ -37,7 +37,7 @@ promote it into `product/` first.
   restamp, record `promoted_from`; `--adopt` stamps frontmatter on a stray that has none),
   `check` (the blocking gate; `--json`, `--format github`, `--base <ref>` for the history-aware
   rules), `verify` (runs command evidence, hashes path evidence,
-  `--stamp` sets `verified_on`), `impact` (which documents claim the changed paths), `context` and
+  `--stamp` sets `verified_on`), `doctor` (does CI or a git hook run the gate, are the hooks live), `impact` (which documents claim the changed paths), `context` and
   `export` (documents with an authority banner; JSONL per heading for RAG), `gen`, `fix`, `advisory`,
   `migrate`. Node 20+, one dependency (`yaml`).
 - [GitHub](https://github.com/magnifito/docs-notary): Apache-2.0.

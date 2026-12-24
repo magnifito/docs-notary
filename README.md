@@ -39,7 +39,7 @@ into an explicitly non-binding idea bank, and it is checkable by machine.
 | `hooks/` | Claude Code plugin hooks — a "not a commitment" reminder when a `reference` doc is read, and the gate's verdict after every doc edit. Neither ever blocks. Both run the engine the host installed (`node_modules/@puralex/docs-notary`); with the scripts only vendored they stay silent. |
 | `schema/docs-system.config.schema.json` | JSON Schema for `docs-system.config.json`: editor completion and validation of every key. |
 | `scripts/docs-config.mjs` | Per-project configuration, with defaults that need no config file. |
-| `scripts/*.test.mjs` | The test suite, over throwaway fixture trees, some of them real git repositories. Wire it in — a suite no runner executes is green exactly once. |
+| `scripts/*.test.mjs` | The test suite, over throwaway fixture trees, some of them real git repositories. It runs in this repository's CI and is not part of the package. |
 | `skills/` | Five skills an agent picks by situation: `docs-adopt` (first-time setup and migration), `docs-sort` (file and stamp documents other tools wrote), `docs-promote` (promote, move, supersede), `docs-audit` (periodic judgement: advisory, verify, impact), `docs-gate` (fix a red gate). |
 | `templates/` | The migration map to fill in, and the `docs/README.md` contract to adapt. |
 | `cli/cli.mjs` | Package entry point — `docs-notary init\|new\|mv\|check\|doctor\|verify\|advisory\|impact\|context\|export\|gen\|fix\|migrate` — for npm-based installs. |
@@ -184,8 +184,8 @@ npx docs-notary advisory              # non-blocking drift report
 npx docs-notary fix                   # restamp kind/module after moves
 ```
 
-**Upgrade step:** run `docs-notary gen` once after upgrading — `index.json` gains `by_code` and
-`INDEX.md` a Summary column, and the `index` rule compares bytes.
+**After an upgrade,** run `docs-notary gen` once: a new version may write the index differently, and
+the `index` rule compares bytes. The [changelog](CHANGELOG.md) says what else changed.
 
 `check --base <ref>` resolves the merge base of `<ref>` and `HEAD`, judges only the documents the
 branch changed since then (uncommitted work included), and adds the two rules that need history —
@@ -300,7 +300,10 @@ survey and the migration, and the other four take over once `docs/index.json` ex
 By hand, the short version:
 
 ```bash
-cp /path/to/docs-notary/scripts/*.mjs scripts/
+mkdir -p scripts
+for f in /path/to/docs-notary/scripts/*.mjs; do    # everything except this repository's own tests
+  case "$f" in *.test.mjs) ;; *) cp "$f" scripts/ ;; esac
+done
 npm install yaml            # or the host's package manager equivalent
 cp /path/to/docs-notary/templates/docs-migration.map.example.mjs docs-migration.map.mjs
 $EDITOR docs-migration.map.mjs

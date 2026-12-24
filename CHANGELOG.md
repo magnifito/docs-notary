@@ -27,6 +27,8 @@ the surveyed trees changed verdict because of the first two.
 
 ### Changed
 
+- The vendoring instructions leave out the test files. Many of them need `cli/`, `hooks/` and
+  `skills/`, so a copy that followed the old instructions had a red suite.
 - `updated-drift` reports documents whose text changed after `updated`. Renames, frontmatter-only
   commits, next-day commits and commits touching 20 documents or more no longer count. On the
   surveyed trees it went from 823 documents to 92.
@@ -35,6 +37,7 @@ the surveyed trees changed verdict because of the first two.
 
 ### Fixed
 
+- `SECURITY.md` said no document content is ever executed. `verify` runs command evidence.
 - `check --json` and `--format github` lost everything after 64 KB when piped.
 - An unknown flag was ignored, so a mistyped `--base` reported a green gate that had skipped the
   history-aware rules.

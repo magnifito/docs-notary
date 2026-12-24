@@ -48,7 +48,7 @@ Two routes; prefer the first:
 greenfield tree (contract, index, scripts — gate-clean immediately), or wire the commands by hand
 for a migration.
 
-**Vendor.** Copy `scripts/*.mjs` from this plugin (`${CLAUDE_PLUGIN_ROOT}/scripts/` — never resolve
+**Vendor.** Copy `scripts/*.mjs` except `*.test.mjs` from this plugin (`${CLAUDE_PLUGIN_ROOT}/scripts/` — never resolve
 the path against the target repo) into the target's `scripts/`. Plain ESM, Node 20+, one
 dependency: add `yaml` to the target's dependencies — without it every script fails on import.
 
@@ -80,7 +80,7 @@ where `init` does not run, add them by hand):
 
 On the vendored route write the same four as `node scripts/check-docs.mjs`,
 `node scripts/check-docs-advisory.mjs`, `node scripts/gen-docs-index.mjs` and
-`node scripts/impact-docs.mjs`, plus a fifth: `"test:scripts": "node --test scripts/*.test.mjs"`.
+`node scripts/impact-docs.mjs`.
 
 Run these as `npx docs-notary …` (npm install) or `node scripts/<script>.mjs` (vendored — the script names differ from the command names: `check` is `check-docs.mjs`, `new` is `new-doc.mjs`, `mv` is `mv-doc.mjs`, `gen` is `gen-docs-index.mjs`); a bare
 `docs-notary` is on PATH only inside an npm script.
@@ -121,7 +121,7 @@ Then, in this order:
 4. `npx docs-notary gen`, then `npx docs-notary check` until it prints OK. A violation you
    do not understand is docs-gate.
 5. **Delete `docs-migration.map.mjs`** from the target (and, on the vendored route,
-   `migrate-docs.mjs` together with `migrate-docs.test.mjs`, which imports it). They ran once.
+   `migrate-docs.mjs`). They ran once.
 6. Add a section to the target's `AGENTS.md` / `CLAUDE.md`: *read `docs/index.json` first, never
    grep `docs/` blind*, plus the promotion rule and where other tools' documents get sorted
    (docs-sort).
