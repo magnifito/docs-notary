@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.1] - 2026-12-24
+
+### Fixed
+
+- Every command found the wrong root in a git hook that enters a package folder, when the checkout is
+  a linked worktree. `check` then failed with "docs/ does not exist" on a valid tree.
+
+### Changed
+
+- `doctor` reports a gate that only CI runs as `warn`, not `ok`. The file cannot show whether the
+  service is enabled, and four repositories had a docs job in a project whose pipelines were off.
+
 ## [1.7.0] - 2026-12-24
 
 The five skills cover more situations, and trees that do not use the defaults.
@@ -261,6 +273,7 @@ the surveyed trees changed verdict because of the first two.
 - Optional module axis with `state` / `todo` kinds (`evidence` / `changes` validation).
 - `SKILL.md` agent procedure.
 
+[1.7.1]: https://github.com/magnifito/docs-notary/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/magnifito/docs-notary/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/magnifito/docs-notary/compare/v1.5.2...v1.6.0
 [1.5.2]: https://github.com/magnifito/docs-notary/compare/v1.5.1...v1.5.2

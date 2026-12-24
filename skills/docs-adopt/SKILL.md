@@ -127,7 +127,7 @@ Then, in this order:
    (docs-sort).
 
 Finish with `npx docs-notary doctor`. Adoption is done when its `gate` line says `ok`; on `warn`,
-confirm by hand that the runner it names is called.
+confirm by hand that the runner it names is called, and that CI is enabled for the project.
 
 The plugin's two hooks need an engine: `npm install -D @puralex/docs-notary` in the target is what
 makes them speak, at the root or in a direct subdirectory such as `web/`. On the vendored route they

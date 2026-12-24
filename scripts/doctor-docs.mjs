@@ -25,6 +25,9 @@ const PACKAGE = '@puralex/docs-notary'
 /** A command that runs the gate itself. */
 const GATE = /docs-notary["',\s]+check\b|check-docs\.mjs/
 
+/** The part of AUTOMATION that git runs on the author's machine. The rest needs a CI service. */
+const GIT_HOOK = /^(\.husky|\.githooks|\.pre-commit-config|\.?lefthook)/
+
 /** Files that something other than a person runs. */
 const AUTOMATION = [
   '.github/workflows', '.gitlab-ci.yml', '.gitlab', 'bitbucket-pipelines.yml', 'azure-pipelines.yml',
@@ -121,7 +124,9 @@ export async function doctor(root, config = loadConfig(root)) {
   })
   const chained = [...names].filter((name) => found.some(({ pkg }) => pkg.scripts?.[name] && !GATE.test(pkg.scripts[name])))
   const indirect = wired.length > 0 ? [] : runnersNaming(root, automated)
-  if (wired.length > 0) report('ok', 'gate', `runs from ${wired.join(', ')}`)
+  if (wired.some((path) => GIT_HOOK.test(path))) report('ok', 'gate', `runs from ${wired.join(', ')}`)
+  // A CI file is in the repository; whether the service runs it is not.
+  else if (wired.length > 0) report('warn', 'gate', `runs from ${wired.join(', ')} — confirm CI is enabled for this project, or add a git hook`)
   else if (indirect.length > 0) report('warn', 'gate', `named in ${indirect.join(', ')}, but no CI file or git hook calls it directly — confirm something does`)
   else if (chained.length > 0) report('warn', 'gate', `runs only when someone runs ${chained.join(', ')} — add it to CI or a git hook`)
   else report('fail', 'gate', 'nothing runs `docs-notary check` — add it to CI or a git hook; a script alone enforces nothing')

@@ -35,15 +35,19 @@ test('a package.json script alone is not enforcement', async () => {
   assert.equal(gate.level, 'fail')
 })
 
-test('CI and git hooks count, directly or through a chain of scripts', async () => {
+test('CI and git hooks count, directly or through a chain of scripts; CI alone needs a look', async () => {
   const chain = pkg({ 'lint:docs': 'docs-notary check', verify: 'pnpm lint:docs && pnpm test' })
-  for (const files of [
-    { '.github/workflows/ci.yml': '- run: npx docs-notary check --format github\n' },
-    { 'package.json': chain, '.husky/pre-push': 'pnpm run verify\n' },
-    { 'package.json': chain, '.gitlab/docs.yml': '- npm run -s lint:docs\n' },
+  const ci = { 'package.json': chain, '.gitlab/docs.yml': '- npm run -s lint:docs\n' }
+  const hook = { 'package.json': chain, '.husky/pre-push': 'pnpm run verify\n' }
+  for (const [level, files] of [
+    ['warn', { '.github/workflows/ci.yml': '- run: npx docs-notary check --format github\n' }],
+    ['warn', ci],
+    ['ok', hook],
+    ['ok', { ...ci, ...hook }],
   ]) {
     const { gate } = await diagnose(files)
-    assert.equal(gate.level, 'ok', gate.message)
+    assert.equal(gate.level, level, gate.message)
+    if (level === 'warn') assert.match(gate.message, /confirm CI is enabled/)
   }
 })
 

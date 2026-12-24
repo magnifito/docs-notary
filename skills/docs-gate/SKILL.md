@@ -86,6 +86,9 @@ docs-notary doctor     # since 1.6.0
 `fail gate` means no CI file or git hook runs `check`. Tell the user, and offer to wire it in
 (docs-adopt has the steps). Do not edit CI unasked.
 
+`warn gate` that names only CI files means the repository cannot show whether CI is enabled. Look at the
+project's recent pipelines, or ask.
+
 ## Before you finish
 
 ```bash

@@ -120,3 +120,39 @@ test('changedPaths(base) reports the branch\'s work, not what base did after the
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+/**
+ * What a git hook sees in a linked worktree: `GIT_DIR` set, `GIT_WORK_TREE`
+ * not, and a hook that has entered the package folder. Git then calls that
+ * folder the top of the tree.
+ */
+test('repoRoot finds the top from a package folder inside a git hook', () => {
+  const root = gitFixture({ 'web/a.md': 'a' })
+  const other = gitFixture({ 'b.md': 'b' })
+  const linked = join(mkdtempSync(join(tmpdir(), 'docs-fs-wt-')), 'wt')
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' }).trim()
+  const module = new URL('./docs-fs.mjs', import.meta.url).href
+  const rootFrom = (cwd, GIT_DIR) =>
+    execFileSync(process.execPath, ['--input-type=module', '-e', `import { repoRoot } from ${JSON.stringify(module)}; console.log(repoRoot())`], {
+      cwd,
+      encoding: 'utf8',
+      env: { ...process.env, GIT_DIR },
+    }).trim()
+  try {
+    git(root, 'worktree', 'add', '-q', linked)
+    const top = git(linked, 'rev-parse', '--show-toplevel')
+    const gitDir = git(linked, 'rev-parse', '--absolute-git-dir')
+    assert.equal(rootFrom(join(linked, 'web'), gitDir), top)
+    assert.equal(rootFrom(linked, gitDir), top)
+    // Relative to the top of the tree, as some git commands export it.
+    assert.equal(rootFrom(join(root, 'web'), '.git'), git(root, 'rev-parse', '--show-toplevel'))
+    // Another repository on purpose: git's own answer stands.
+    const elsewhere = join(other, '.git')
+    assert.equal(
+      rootFrom(join(root, 'web'), elsewhere),
+      execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: join(root, 'web'), encoding: 'utf8', env: { ...process.env, GIT_DIR: elsewhere } }).trim(),
+    )
+  } finally {
+    for (const dir of [root, other, dirname(linked)]) rmSync(dir, { recursive: true, force: true })
+  }
+})

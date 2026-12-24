@@ -532,7 +532,8 @@ Every assertion above assumes something runs the gate. In 7 of 26 surveyed insta
 setup rather than the documents. It follows script chains from CI files and hooks to the gate, looks
 for the engine the plugin hooks would run, and compares a vendored copy with the running version. A
 runner it cannot follow is a warning, not a pass, because "probably wired" is the state that hid the
-problem.
+problem. So is a gate only CI runs: the file is in the repository, but whether the service is enabled
+is not.
 
 ---
 
