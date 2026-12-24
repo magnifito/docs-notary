@@ -174,7 +174,7 @@ test('check --format github prints workflow annotations', () => {
     assert.fail('should have exited 1')
   } catch (error) {
     assert.equal(error.status, 1)
-    assert.match(`${error.stdout}`, /^::error file=docs\/engineering\/x\.md,title=frontmatter::/m)
+    assert.match(`${error.stdout}`, /^::error file=docs\/engineering\/x\.md,line=1,title=frontmatter::/m)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
@@ -190,7 +190,7 @@ test('check --format github annotates a warning as ::warning and exits 0', () =>
     cli(['gen'], { cwd: root })
     const { status, stdout } = cliResult(['check', '--format', 'github'], { cwd: root })
     assert.equal(status, 0)
-    assert.match(stdout, /^::warning file=docs\/engineering\/b\.md,title=implements::implements — /m)
+    assert.match(stdout, /^::warning file=docs\/engineering\/b\.md,line=6,title=implements::implements — /m)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
@@ -222,7 +222,7 @@ test('check --format github escapes workflow-command metacharacters', () => {
     const lines = stdout.split('\n').filter((line) => line !== '')
     assert.ok(lines.length > 0)
     for (const line of lines) assert.match(line, /^::(error|warning) /)
-    assert.match(stdout, /::error file=docs\/engineering\/c\.md,title=implements::implements — points at "docs\/a%0Ab\.md"/)
+    assert.match(stdout, /::error file=docs\/engineering\/c\.md,line=6,title=implements::implements — points at "docs\/a%0Ab\.md"/)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
@@ -487,6 +487,91 @@ test('check --format github escapes a comma in the annotated file name', () => {
     const { status, stdout } = cliResult(['check', '--format', 'github'], { cwd: root })
     assert.equal(status, 1)
     assert.match(stdout, /^::error file=docs\/engineering\/a%2Cb\.md,title=path::/m)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+/** A tree whose `check --json` report is far larger than one 64 KB pipe buffer. */
+function largeFailingTree() {
+  const files = {}
+  for (let i = 0; i < 400; i += 1) files[`docs/engineering/doc-${i}.md`] = `---\ntitle: D${i}\nkind: engineering\nstatus: nonsense-${i}\nupdated: 2026-08-27\n---\n`
+  return gitFixture(files)
+}
+
+test('check output survives a pipe larger than its buffer, in every format', () => {
+  const root = largeFailingTree()
+  try {
+    // Through a shell pipe with a slow reader: an in-process capture drains too
+    // fast to show the truncation.
+    const piped = (flags) =>
+      execFileSync(`"${process.execPath}" "${BIN}" check ${flags} 2>&1 | node -e "setTimeout(() => process.stdin.pipe(process.stdout), 200)"`, {
+        cwd: root,
+        shell: true,
+        encoding: 'utf8',
+        maxBuffer: 1 << 26,
+      })
+    const report = JSON.parse(piped('--json'))
+    assert.ok(JSON.stringify(report).length > 70_000)
+    assert.equal(report.errors, report.violations.length)
+    assert.equal(piped('--format github').trim().split('\n').length, report.errors)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('every command refuses a flag it does not know, rather than ignoring it', () => {
+  const root = gitFixture({ 'docs/engineering/quality-gate.md': GOOD })
+  try {
+    cli(['gen'], { cwd: root })
+    for (const command of ['init', 'new', 'mv', 'check', 'doctor', 'verify', 'advisory', 'impact', 'context', 'export', 'gen', 'fix', 'migrate']) {
+      const { status, stderr } = cliResult([command, '--bsae', 'origin/main'], { cwd: root })
+      assert.equal(status, 2, command)
+      assert.match(stderr, /unknown flag --bsae/, command)
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('--help prints usage on stdout and exits 0, for the CLI and for each command', () => {
+  const top = cliResult(['--help'])
+  assert.equal(top.status, 0)
+  assert.match(top.stdout, /doctor/)
+  for (const command of ['init', 'new', 'mv', 'check', 'doctor', 'verify', 'advisory', 'impact', 'context', 'export', 'gen', 'fix', 'migrate']) {
+    const { status, stdout } = cliResult([command, '--help'])
+    assert.equal(status, 0, command)
+    assert.match(stdout, /^usage: docs-notary/, command)
+  }
+})
+
+test('setup mistakes are one line and exit 2, never a stack trace', () => {
+  const root = gitFixture({ 'docs-system.config.json': '{"nope": 1}', 'docs/README.md': '# x\n' })
+  const outside = mkdtempSync(join(tmpdir(), 'docs-nogit-'))
+  const empty = gitFixture({ 'README.md': '# x\n' })
+  try {
+    const cases = [
+      [root, 'check', /unknown key "nope"/],
+      [outside, 'check', /not a git repository/],
+      [empty, 'check', /docs\/ does not exist.*init/],
+      [empty, 'gen', /docs\/ does not exist/],
+    ]
+    for (const [cwd, command, message] of cases) {
+      const { status, stderr } = cliResult([command], { cwd, env: { ...process.env, GIT_CEILING_DIRECTORIES: dirname(outside) } })
+      assert.equal(status, 2, stderr)
+      assert.match(stderr, message)
+      assert.equal(stderr.trim().split('\n').length, 1, stderr)
+    }
+  } finally {
+    for (const dir of [root, outside, empty]) rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('mv accepts --adopt before the paths', () => {
+  const root = gitFixture({ 'docs/stray.md': '# Stray\n' })
+  try {
+    assert.match(cli(['mv', '--adopt', 'docs/stray.md', 'docs/plans/stray.md'], { cwd: root }), /moved/)
+    assert.match(cli(['check'], { cwd: root }), /OK/)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

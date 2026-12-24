@@ -48,10 +48,10 @@ on a branch you have not read.
 
 | The report says | Do |
 |---|---|
-| `updated-drift`: the document was committed after its `updated:` date | Read the diff since that date. Bump `updated` if the edit was substantive; otherwise leave it — a whitespace or generated-file commit does not need a new date. |
+| `updated-drift`: the document's text changed after its `updated:` date | Read the diff since that date. Bump `updated` if the edit was substantive; a typo fix does not need a new date. |
 | `code-pointer`: a `code:` path is gone | Find the new path and fix it, or remove the claim. A `shipped` document with no `code:` is an opinion. |
 | `verification-drift`: on a `kind: state` document, the `code:` path was committed after `verified_on` (the default tiers produce no `state` kind) | Re-run `verify --only … --stamp`. If it fails, the document is wrong, not the lock. |
-| `evidence-lock`: path evidence changed since `verify` hashed it | Same: re-run `verify --only … --stamp`, and read why it moved. |
+| `evidence-lock`: path evidence changed since `verify` hashed it | Read why it moved, then re-run `verify --only … --stamp`. If unrelated edits keep tripping it, cite the lines that carry the claim (`src/a.ts:10-24`) instead of the whole file. |
 | `review` (`review_by` in the past) | Re-verify the claim. Move the date only after the check, never before. |
 | `upstream` (`implements` target moved on) | Read the target's change. Update this document or record why it does not apply. |
 | `shipped-code` | Add `code:` with a real path, or the status is `active`, not `shipped`. |

@@ -18,10 +18,11 @@ import { EVIDENCE_PATH, parseFrontmatter, patchScalar } from './docs-frontmatter
 import { loadConfig } from './docs-config.mjs'
 import { isExempt } from './docs-taxonomy.mjs'
 import { today } from './docs-dates.mjs'
+import { UserError } from './docs-errors.mjs'
 import { existsCaseExact, listDocs, repoRoot } from './docs-fs.mjs'
 import { writeIndex } from './gen-docs-index.mjs'
-import { runDirect } from './docs-run.mjs'
-import { flagValues } from './docs-args.mjs'
+import { runDirect, runMain } from './docs-run.mjs'
+import { readArgs } from './docs-args.mjs'
 
 export const LOCK_FILE = 'evidence-lock.json'
 
@@ -47,6 +48,45 @@ export function parsePathEvidence(entry) {
   if (!match) return null
   const [from, to] = text.slice(match[1].length).replace(/^:/, '').split('-')
   return { path: match[1].replace(/\/$/, ''), from: from ? Number(from) : null, to: to ? Number(to) : null }
+}
+
+/**
+ * The first shell operator that would make a command entry run something other
+ * than its first word, or null. The gate checks only that first word against
+ * `evidenceRunners`, so `npm test && curl … | sh` read as an `npm` command.
+ *
+ * Quotes are respected, because `grep "a\\|b"` is an ordinary pattern: nothing
+ * is special in single quotes, and only substitution is in double quotes. This
+ * helps a reviewer see what will run. It is not a sandbox: `npm test` itself
+ * runs whatever the repository says it does.
+ */
+export function shellOperator(command) {
+  const text = command.trim()
+  let quote = null
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index]
+    if (quote === "'") {
+      if (char === "'") quote = null
+      continue
+    }
+    if (char === '\\') {
+      index += 1
+      continue
+    }
+    if (char === '`') return '`'
+    if (char === '$' && text[index + 1] === '(') return '$('
+    if (quote === '"') {
+      if (char === '"') quote = null
+      continue
+    }
+    if (char === '"' || char === "'") quote = char
+    else if (char === '\n') return 'a line break'
+    else if (char === '&' && /[<>]/.test(text[index - 1] ?? '')) continue // `2>&1`
+    else if (char === '&' || char === '|') return text[index + 1] === char ? char + char : char
+    else if (char === ';') return ';'
+    else if (/[<>]/.test(char) && text[index + 1] === '(') return `${char}(`
+  }
+  return null
 }
 
 /**
@@ -130,6 +170,9 @@ export function verifyDocs(root, { only, stamp = false, now, run = runCommand } 
   const stamped = []
   const listings = new Map()
   const lock = readLock(root, config)
+  // An unreadable lock holds rows for documents this run may not look at, and
+  // writing it back would drop them. Refused before any command runs.
+  if (lock.error) throw new UserError(lock.error)
   let matched = 0
   for (const path of listDocs(root, config)) {
     if (isExempt(config, path) || (only && path !== only)) continue
@@ -142,7 +185,11 @@ export function verifyDocs(root, { only, stamp = false, now, run = runCommand } 
     for (const entry of data.evidence) {
       const first = entry.trim().split(/\s+/)[0]
       if (config.evidenceRunners.includes(first)) {
-        const { ok, detail } = run(root, entry.trim())
+        // The gate refuses these, but `verify` can run on a tree nobody gated.
+        const operator = shellOperator(entry)
+        const { ok, detail } = operator
+          ? { ok: false, detail: `not run: contains ${operator}` }
+          : run(root, entry.trim())
         results.push({ doc: path, entry, kind: 'command', ok, detail })
         allOk &&= ok
         continue
@@ -187,7 +234,8 @@ export function verifyDocs(root, { only, stamp = false, now, run = runCommand } 
 }
 
 export function main() {
-  const only = flagValues('verify', process.argv, ['--only'])['--only']
+  const { flags } = readArgs('verify', 'verify [--only <doc>] [--stamp]', { values: ['--only'], booleans: ['--stamp'] })
+  const only = flags['--only']
   const root = repoRoot()
   const config = loadConfig(root)
   // A lock this command cannot read must not be silently overwritten: it holds
@@ -198,7 +246,7 @@ export function main() {
     console.error(`verify: ${lock.error}`)
     process.exit(1)
   }
-  const { results, stamped, matched } = verifyDocs(root, { only, stamp: process.argv.includes('--stamp') }, config)
+  const { results, stamped, matched } = verifyDocs(root, { only, stamp: flags['--stamp'] }, config)
   if (matched === 0 && only) {
     console.error(`verify: no document matched --only ${only}`)
     process.exit(2)
@@ -207,7 +255,7 @@ export function main() {
   for (const { doc, entry, ok, detail } of results) console.log(`${ok ? 'ok  ' : 'FAIL'} ${doc} — ${entry} (${detail})`)
   for (const doc of stamped) console.log(`stamped verified_on on ${doc}`)
   console.log(`\nverify: ${results.length - failed.length} passed, ${failed.length} failed`)
-  process.exit(failed.length === 0 ? 0 : 1)
+  process.exitCode = failed.length === 0 ? 0 : 1
 }
 
-if (runDirect(import.meta.url)) main()
+if (runDirect(import.meta.url)) runMain(main)

@@ -19,7 +19,7 @@ const DESCRIPTION_MAX = 400
 // The subcommands cli/cli.mjs dispatches. Kept by hand — importing that module would run the
 // dispatcher — so a command added or renamed there must be mirrored here in the same change. A
 // skill naming a command the CLI does not have sends the agent straight to a usage error.
-const COMMANDS = ['init', 'new', 'mv', 'check', 'verify', 'advisory', 'impact', 'context', 'export', 'gen', 'fix', 'migrate']
+const COMMANDS = ['init', 'new', 'mv', 'check', 'doctor', 'verify', 'advisory', 'impact', 'context', 'export', 'gen', 'fix', 'migrate']
 
 function skills() {
   return readdirSync(SKILLS, { withFileTypes: true })

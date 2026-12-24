@@ -288,3 +288,32 @@ test('a corrupt evidence lock does not crash the edit hook', () => {
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+test('both hooks work from a subdirectory of the repository', () => {
+  const root = gitFixture({ 'docs/reference/x.md': '---\ntitle: X\nkind: reference\nstatus: reference\nupdated: 2026-08-17\n---\n# X\n', 'web/index.js': '' }, { withIndex: true })
+  try {
+    const file = join(root, 'docs/reference/x.md')
+    const cwd = join(root, 'web')
+    assert.match(hook('reference-read.mjs', { tool_input: { file_path: file }, cwd }, cwd), /NOT a commitment/)
+    writeFileSync(file, 'no frontmatter\n')
+    assert.match(hook('docs-edit.mjs', { tool_input: { file_path: file }, cwd }, cwd), /frontmatter/)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('the engine is found when the package is installed beside the docs, not above them', async () => {
+  const { hostEngine } = await import('../hooks/engine.mjs')
+  const root = gitFixture({
+    'docs/a.md': '# A\n',
+    'web/node_modules/@puralex/docs-notary/package.json': '{"name":"@puralex/docs-notary","version":"9.9.9"}',
+  })
+  const bare = gitFixture({ 'docs/a.md': '# A\n' })
+  try {
+    assert.match(hostEngine(root, join(root, 'docs')), /web[\\/]node_modules/)
+    assert.equal(hostEngine(bare, join(bare, 'docs')), null)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+    rmSync(bare, { recursive: true, force: true })
+  }
+})

@@ -9,8 +9,9 @@
  *
  *   1. `code-pointer` — `code:` pointers that no longer resolve. An ordinary
  *      refactor moves a directory; the doc is then wrong, but the refactor is not.
- *   2. `updated-drift` — a file whose last commit date is later than the date
- *      its author stamped. The field means "last substantive change, per the
+ *   2. `updated-drift` — a document whose TEXT changed in a commit later than the
+ *      date its author stamped. Renames, frontmatter-only commits, sweeps over
+ *      many documents and a commit made the next day do not count. The field means "last substantive change, per the
  *      author" (section 4.6), so a whitespace commit legitimately moves git's
  *      date and not the field's.
  *   3. `verification-drift` — a `state` document whose `code:` has changed since
@@ -26,8 +27,10 @@ import { join } from 'node:path'
 import { parseFrontmatter } from './docs-frontmatter.mjs'
 import { loadConfig } from './docs-config.mjs'
 import { isExempt, kindForPath } from './docs-taxonomy.mjs'
-import { lastCommitDates, listDocs, repoRoot } from './docs-fs.mjs'
-import { runDirect } from './docs-run.mjs'
+import { isIsoDate, nextDay } from './docs-dates.mjs'
+import { lastBodyChanges, lastCommitDates, listDocs, repoRoot } from './docs-fs.mjs'
+import { runDirect, runMain } from './docs-run.mjs'
+import { readArgs } from './docs-args.mjs'
 
 /**
  * The drift list is capped: any commit that touches many documents at once — the
@@ -56,10 +59,11 @@ function reporter() {
 }
 
 export function main() {
+  readArgs('advisory', 'advisory', {})
   const root = repoRoot()
   const config = loadConfig(root)
   const deadCode = []
-  const drifted = []
+  const claimed = new Map()
   const unverified = []
 
   // One walk of the history, reused for every date lookup below.
@@ -74,9 +78,11 @@ export function main() {
       if (target && !existsSync(join(root, target))) deadCode.push({ path, target })
     }
 
-    if (data.updated) {
-      const committed = dates.get(path) ?? ''
-      if (committed && committed > data.updated) drifted.push({ path, stamped: data.updated, committed })
+    // `updated` is a UTC date and git's is the author's local one, and work is
+    // often committed the morning after, so one day apart is not drift.
+    if (isIsoDate(data.updated)) {
+      const grace = nextDay(data.updated)
+      if ((dates.get(path) ?? '') > grace) claimed.set(path, { stamped: data.updated, grace })
     }
 
     // A reflection document claims something is true as of `verified_on`. When
@@ -88,6 +94,12 @@ export function main() {
       }
     }
   }
+
+  // The cheap date above only shortlists; this reads what the commits changed.
+  const edits = lastBodyChanges(root, config.docsDir, new Map([...claimed].map(([path, { grace }]) => [path, grace])))
+  const drifted = [...claimed]
+    .filter(([path]) => edits.has(path))
+    .map(([path, { stamped }]) => ({ path, stamped, committed: edits.get(path) }))
 
   const emit = reporter()
 
@@ -105,9 +117,9 @@ export function main() {
   if (on('updated-drift')) {
     if (drifted.length === 0) emit('docs advisory [updated-drift]: no `updated:` drift')
     else {
-      emit(`docs advisory [updated-drift]: ${drifted.length} doc(s) committed after their \`updated:\` date`)
+      emit(`docs advisory [updated-drift]: ${drifted.length} doc(s) edited after their \`updated:\` date`)
       for (const { path, stamped, committed } of drifted.slice(0, DRIFT_CAP)) {
-        emit(`  ${path} — frontmatter ${stamped}, last commit ${committed}`)
+        emit(`  ${path} — frontmatter ${stamped}, text last changed ${committed}`)
       }
       if (drifted.length > DRIFT_CAP) emit(`  … and ${drifted.length - DRIFT_CAP} more`)
     }
@@ -125,7 +137,6 @@ export function main() {
   }
 
   emit.flush()
-  process.exit(0)
 }
 
-if (runDirect(import.meta.url)) main()
+if (runDirect(import.meta.url)) runMain(main)

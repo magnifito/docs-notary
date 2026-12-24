@@ -10,13 +10,14 @@
  * Usage:  node scripts/gen-docs-index.mjs [--check]
  *   --check   write nothing; exit 1 if the committed files are stale
  */
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { EVIDENCE_PATH, parseFrontmatter } from './docs-frontmatter.mjs'
 import { DEFAULTS, loadConfig, withDerived } from './docs-config.mjs'
 import { isExempt, kindForPath, moduleForPath } from './docs-taxonomy.mjs'
-import { listDocs, repoRoot } from './docs-fs.mjs'
-import { runDirect } from './docs-run.mjs'
+import { listDocs, repoRoot, requireDocsDir } from './docs-fs.mjs'
+import { runDirect, runMain } from './docs-run.mjs'
+import { readArgs } from './docs-args.mjs'
 
 /**
  * A scalar field's value, or undefined when it is not one. The gate reports a
@@ -285,6 +286,8 @@ export function renderIndex(root, config = loadConfig(root)) {
 export function writeIndex(root, config = loadConfig(root)) {
   const written = []
   for (const [path, content] of renderIndex(root, config)) {
+    // A module can be registered before it has any documents.
+    mkdirSync(dirname(join(root, path)), { recursive: true })
     writeFileSync(join(root, path), content)
     written.push(path)
   }
@@ -292,13 +295,15 @@ export function writeIndex(root, config = loadConfig(root)) {
 }
 
 export function main() {
+  const { flags } = readArgs('gen', 'gen [--check]', { booleans: ['--check'] })
   const root = repoRoot()
   const config = loadConfig(root)
-  const check = process.argv.includes('--check')
+  requireDocsDir(root, config)
+  const check = flags['--check']
 
   if (!check) {
     for (const path of writeIndex(root, config)) console.log(`wrote ${path}`)
-    process.exit(0)
+    return
   }
 
   let stale = false
@@ -316,7 +321,7 @@ export function main() {
       stale = true
     }
   }
-  process.exit(stale ? 1 : 0)
+  process.exitCode = stale ? 1 : 0
 }
 
-if (runDirect(import.meta.url)) main()
+if (runDirect(import.meta.url)) runMain(main)

@@ -297,3 +297,16 @@ test('the JSON schema names every DEFAULTS key and its "+" form for arrays', () 
     if (Array.isArray(value)) assert.ok(`${key}+` in schema.properties, `schema lacks ${key}+`)
   }
 })
+
+test('gen works before a module has a directory, and its README is exempt under any moduleRoot', async () => {
+  const { writeIndex } = await import('./gen-docs-index.mjs')
+  const config = {
+    moduleRoot: 'areas/',
+    modules: [{ key: 'billing', class: 'core' }],
+    tiers: [['areas/*/state/', 'state'], ['engineering/', 'engineering']],
+  }
+  withFixture({ 'docs/README.md': '# Docs\n' }, config, (root) => {
+    assert.ok(writeIndex(root).includes('docs/areas/billing/README.md'))
+    assert.deepEqual(checkDocs(root), [])
+  })
+})

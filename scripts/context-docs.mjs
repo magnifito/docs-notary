@@ -15,7 +15,7 @@ import { parseFrontmatter } from './docs-frontmatter.mjs'
 import { loadConfig } from './docs-config.mjs'
 import { buildIndex } from './gen-docs-index.mjs'
 import { repoRoot } from './docs-fs.mjs'
-import { runDirect } from './docs-run.mjs'
+import { runDirect, runMain } from './docs-run.mjs'
 
 const list = (value) => (value ? `${value}`.split(',').map((s) => s.trim()).filter(Boolean) : null)
 
@@ -179,6 +179,10 @@ export function parseArgs(args) {
 }
 
 export function main() {
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log(USAGE)
+    return
+  }
   const root = repoRoot()
   const { error, paths, kind, status, module: moduleKey, maxChars, jsonl } = parseArgs(process.argv.slice(2))
   if (error) {
@@ -204,4 +208,4 @@ export function main() {
   else process.stdout.write(renderContext(root, entries, { maxChars: maxChars === undefined ? Infinity : maxChars }))
 }
 
-if (runDirect(import.meta.url)) main()
+if (runDirect(import.meta.url)) runMain(main)

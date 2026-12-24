@@ -141,13 +141,36 @@ export function renderFrontmatter(data) {
  */
 export function patchScalar(raw, key, value, anchors) {
   const line = `${key}: ${value}`
-  const existing = new RegExp(`^${key}:[^\\n]*$`, 'm')
-  if (existing.test(raw)) return raw.replace(existing, line)
+  const lines = raw.split('\n')
+  const existing = fieldSpan(lines, key)
+  if (existing) {
+    lines.splice(existing.start, existing.end - existing.start, line)
+    return lines.join('\n')
+  }
   for (const anchor of anchors) {
-    const anchorLine = raw.match(new RegExp(`^${anchor}:[^\\n]*$`, 'm'))
-    if (anchorLine) return raw.replace(anchorLine[0], `${anchorLine[0]}\n${line}`)
+    const span = fieldSpan(lines, anchor)
+    if (!span) continue
+    lines.splice(span.end, 0, line)
+    return lines.join('\n')
   }
   return `${line}\n${raw}`
+}
+
+/**
+ * The lines a top-level field occupies, `end` exclusive: its own line plus the
+ * indented lines, and the `- ` items, that continue its value. A folded summary
+ * is several lines, and replacing only the first left the old text behind.
+ */
+export function fieldSpan(lines, key) {
+  const start = lines.findIndex((line) => line.startsWith(`${key}:`))
+  if (start === -1) return null
+  let end = start + 1
+  for (let index = end; index < lines.length; index += 1) {
+    if (lines[index].trim() === '') continue // belongs to the value only if more of it follows
+    if (!/^(\s|- )/.test(lines[index])) break
+    end = index + 1
+  }
+  return { start, end }
 }
 
 /** The first `# ` heading, or null. Used to derive `title` during migration. */

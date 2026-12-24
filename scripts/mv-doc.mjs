@@ -6,6 +6,11 @@
  * rewrite that promotion demands stays a human step; `promoted_from` is what
  * lets the gate check (with --base) that it happened.
  *
+ * References are repaired in the same step: relative links inside the moved
+ * document, links and frontmatter paths in other documents, and `<docsDir>/...`
+ * paths in tracked files outside the tree. `promoted_from` and plain prose keep
+ * the old path, because they are history.
+ *
  * Status on arrival: the destination tier's forced status when it has one;
  * otherwise `--status` when given; otherwise `draft` when leaving `reference`;
  * otherwise the status the document already had.
@@ -28,12 +33,13 @@ import { loadConfig } from './docs-config.mjs'
 import { kindForPath, moduleForPath, pathHygieneErrors, statusForKind } from './docs-taxonomy.mjs'
 import { today } from './docs-dates.mjs'
 import { repoRoot } from './docs-fs.mjs'
+import { rewriteReferences } from './docs-links.mjs'
 import { writeIndex } from './gen-docs-index.mjs'
-import { runDirect } from './docs-run.mjs'
-import { flagValues } from './docs-args.mjs'
+import { runDirect, runMain } from './docs-run.mjs'
+import { readArgs } from './docs-args.mjs'
 
 /**
- * @returns {{ from: string, to: string, adopted: boolean, restamped: { kind: string, module: string|null, status: string } }}
+ * @returns {{ from: string, to: string, rewritten: string[], adopted: boolean, restamped: { kind: string, module: string|null, status: string } }}
  *   `adopted` is true when the source had no frontmatter and `--adopt` wrote one
  */
 export function mvDoc(root, from, to, { status, summary, adopt = false, now } = {}, config = loadConfig(root)) {
@@ -86,38 +92,30 @@ export function mvDoc(root, from, to, { status, summary, adopt = false, now } = 
     patched = patchScalar(patched, 'promoted_from', from, ['superseded_by', 'source_url', 'code', 'updated'])
   }
   writeFileSync(join(root, to), `---\n${patched}\n---\n${parsed.present ? body : body.replace(/^\n+/, '\n')}`)
+  // Every reference the gate checks is repaired here: links in the moved body,
+  // links and frontmatter paths naming it, and tracked files outside the tree.
+  const rewritten = rewriteReferences(root, config, from, to)
   writeIndex(root, config)
-  return { from, to, adopted: !parsed.present, restamped: { kind, module: moduleKey, status: nextStatus } }
+  return { from, to, rewritten, adopted: !parsed.present, restamped: { kind, module: moduleKey, status: nextStatus } }
 }
 
-/**
- * The `.md` positionals, in order. Flags consume the argument after them, so a
- * document is recognised by its extension, not by its position.
- */
-function docPaths() {
-  const args = process.argv.slice(2)
-  const out = []
-  for (let index = 0; index < args.length; index += 1) {
-    if (args[index].startsWith('--')) index += 1
-    else if (args[index].endsWith('.md')) out.push(args[index])
-  }
-  return out
-}
+const USAGE = 'mv <from.md> <to.md> [--status <status>] [--summary "..."] [--adopt]'
 
 export function main() {
-  const flags = flagValues('mv', process.argv, ['--status', '--summary'])
-  const [from, to] = docPaths()
+  const { flags, paths } = readArgs('mv', USAGE, { values: ['--status', '--summary'], booleans: ['--adopt'], paths: 2 })
+  const [from, to] = paths
   if (!from || !to) {
-    console.error('usage: docs-notary mv <from.md> <to.md> [--status <status>] [--summary "..."] [--adopt]')
+    console.error(`usage: docs-notary ${USAGE}`)
     process.exit(2)
   }
   try {
-    const { restamped, adopted } = mvDoc(repoRoot(), from, to, {
+    const { restamped, adopted, rewritten } = mvDoc(repoRoot(), from, to, {
       status: flags['--status'],
       summary: flags['--summary'],
-      adopt: process.argv.includes('--adopt'),
+      adopt: flags['--adopt'],
     })
     console.log(`moved ${from} -> ${to} (kind ${restamped.kind}, status ${restamped.status})`)
+    for (const path of rewritten) console.log(`updated references in ${path}`)
     if (adopted) console.log('Stamped frontmatter from the heading; check the title, and give it evidence or code if it claims a state.')
     else console.log('Now rewrite the prose to describe this product; promoted_from records where it came from.')
   } catch (error) {
@@ -126,4 +124,4 @@ export function main() {
   }
 }
 
-if (runDirect(import.meta.url)) main()
+if (runDirect(import.meta.url)) runMain(main)

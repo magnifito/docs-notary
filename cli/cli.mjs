@@ -7,6 +7,7 @@
  * this file only dispatches.
  */
 import { readFileSync } from 'node:fs'
+import { runMain } from '../scripts/docs-run.mjs'
 
 const COMMANDS = {
   init: ['init-docs.mjs', 'give this repo a gated docs tree'],
@@ -18,6 +19,7 @@ const COMMANDS = {
   impact: ['impact-docs.mjs', 'documents whose claims cover the changed paths'],
   context: ['context-docs.mjs', 'selected documents with an authority banner, within a budget'],
   export: ['context-docs.mjs', 'one JSON record per heading (--jsonl) for RAG stores'],
+  doctor: ['doctor-docs.mjs', 'is the gate wired, are the hooks live, is the copy current'],
   gen: ['gen-docs-index.mjs', 'regenerate INDEX.md and index.json'],
   fix: ['fix-docs-frontmatter.mjs', 'restamp kind/module after moves'],
   migrate: ['migrate-docs.mjs', 'one-shot migration (needs a map)'],
@@ -31,13 +33,17 @@ if (command === '--version' || command === '-v') {
   process.exit(0)
 }
 
-if (!COMMANDS[command]) {
-  console.error('usage: docs-notary <command> [flags]\n')
-  for (const [name, [, help]] of Object.entries(COMMANDS)) {
-    console.error(`  ${name.padEnd(10)} ${help}`)
+const help = ['--help', '-h', 'help'].includes(command)
+if (help || !Object.hasOwn(COMMANDS, command ?? '')) {
+  // Asked for, usage is the answer and goes to stdout; otherwise it is an error.
+  const print = help ? console.log : console.error
+  print('usage: docs-notary <command> [flags]\n')
+  for (const [name, [, description]] of Object.entries(COMMANDS)) {
+    print(`  ${name.padEnd(10)} ${description}`)
   }
-  console.error('  --version  print the package version')
-  process.exit(2)
+  print('  --version  print the package version')
+  print('\ndocs-notary <command> --help prints the flags of one command.')
+  process.exit(help ? 0 : 2)
 }
 
 // `export` is `context --jsonl`: the command word carries the flag so the
@@ -51,4 +57,4 @@ if (command === 'export' && !process.argv.includes('--jsonl')) process.argv.push
 process.argv.splice(2, 1)
 
 const mod = await import(new URL(`../scripts/${COMMANDS[command][0]}`, import.meta.url))
-await mod.main()
+await runMain(mod.main)

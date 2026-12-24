@@ -10,6 +10,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { UserError } from './docs-errors.mjs'
 
 export const CONFIG_FILE = 'docs-system.config.json'
 
@@ -220,17 +221,17 @@ function foldExtensions(overrides) {
       // Setting both forms is a mistake with no sensible reading: whichever the
       // author meant, key order in the file would decide, silently.
       if (`${key}+` in overrides) {
-        throw new Error(`${CONFIG_FILE}: "${key}" and "${key}+" cannot both be set`)
+        throw new UserError(`${CONFIG_FILE}: "${key}" and "${key}+" cannot both be set`)
       }
       out[key] = value
       continue
     }
     const base = key.slice(0, -1)
-    if (base in overrides) throw new Error(`${CONFIG_FILE}: "${base}" and "${key}" cannot both be set`)
+    if (base in overrides) throw new UserError(`${CONFIG_FILE}: "${base}" and "${key}" cannot both be set`)
     if (!Array.isArray(DEFAULTS[base])) {
-      throw new Error(`${CONFIG_FILE}: "${key}" extends "${base}", which is not an array setting`)
+      throw new UserError(`${CONFIG_FILE}: "${key}" extends "${base}", which is not an array setting`)
     }
-    if (!Array.isArray(value)) throw new Error(`${CONFIG_FILE}: "${key}" must be an array`)
+    if (!Array.isArray(value)) throw new UserError(`${CONFIG_FILE}: "${key}" must be an array`)
     out[base] = [...DEFAULTS[base], ...value]
   }
   return out
@@ -246,7 +247,7 @@ export function loadConfig(root) {
     try {
       parsed = JSON.parse(readFileSync(file, 'utf8'))
     } catch (error) {
-      throw new Error(`${CONFIG_FILE} is not valid JSON: ${error.message}`, { cause: error })
+      throw new UserError(`${CONFIG_FILE} is not valid JSON: ${error.message}`, { cause: error })
     }
     overrides = foldExtensions(parsed)
   }
@@ -265,11 +266,16 @@ export function loadConfig(root) {
  * still resolve `DEFAULTS`.
  */
 export function withDerived(config) {
+  // `gen` writes a README into every module tree, wherever `moduleRoot` puts
+  // them, and a generated file must never be asked for frontmatter.
+  const exempt =
+    config.modules.length > 0 ? [...new Set([...config.exempt, `${config.moduleRoot}*/README.md`])] : config.exempt
   return {
     ...config,
+    exempt,
     kinds: [...new Set(config.tiers.map(([, kind]) => kind))],
     moduleKeys: [...config.modules.map((entry) => entry.key), config.platformKey],
-    exemptPaths: new Set(config.exempt.map((name) => `${config.docsDir}/${name}`)),
+    exemptPaths: new Set(exempt.map((name) => `${config.docsDir}/${name}`)),
     // Callers that build a config from DEFAULTS directly still get the full map.
     rules: { ...RULES, ...config.rules },
   }
@@ -289,47 +295,47 @@ export function clearConfigCache() {
 function validate(overrides, merged) {
   for (const key of Object.keys(overrides)) {
     if (!(key in DEFAULTS)) {
-      throw new Error(`${CONFIG_FILE}: unknown key "${key}" — known keys are ${Object.keys(DEFAULTS).join(', ')}`)
+      throw new UserError(`${CONFIG_FILE}: unknown key "${key}" — known keys are ${Object.keys(DEFAULTS).join(', ')}`)
     }
   }
   for (const [id, severity] of Object.entries(overrides.rules ?? {})) {
-    if (!(id in RULES)) throw new Error(`${CONFIG_FILE}: unknown rule "${id}" — known rules are ${Object.keys(RULES).join(', ')}`)
+    if (!(id in RULES)) throw new UserError(`${CONFIG_FILE}: unknown rule "${id}" — known rules are ${Object.keys(RULES).join(', ')}`)
     if (!SEVERITIES.includes(severity)) {
-      throw new Error(`${CONFIG_FILE}: rule "${id}" has severity "${severity}" — expected ${SEVERITIES.join(' | ')}`)
+      throw new UserError(`${CONFIG_FILE}: rule "${id}" has severity "${severity}" — expected ${SEVERITIES.join(' | ')}`)
     }
   }
   for (const entry of merged.tiers) {
     if (!Array.isArray(entry) || entry.length !== 2) {
-      throw new Error(`${CONFIG_FILE}: every "tiers" entry must be a [prefix, kind] pair`)
+      throw new UserError(`${CONFIG_FILE}: every "tiers" entry must be a [prefix, kind] pair`)
     }
     if (!entry[0].endsWith('/')) {
-      throw new Error(`${CONFIG_FILE}: tier prefix "${entry[0]}" must end with "/"`)
+      throw new UserError(`${CONFIG_FILE}: tier prefix "${entry[0]}" must end with "/"`)
     }
   }
   for (const status of Object.values(merged.tierStatus)) {
     if (!merged.statuses.includes(status)) {
-      throw new Error(`${CONFIG_FILE}: tierStatus names "${status}", which is not in "statuses"`)
+      throw new UserError(`${CONFIG_FILE}: tierStatus names "${status}", which is not in "statuses"`)
     }
   }
   const CLASSES = ['core', 'anchor', 'addon']
   const keys = new Set(merged.modules.map((entry) => entry.key))
   for (const entry of merged.modules) {
-    if (!entry.key) throw new Error(`${CONFIG_FILE}: every "modules" entry needs a "key"`)
+    if (!entry.key) throw new UserError(`${CONFIG_FILE}: every "modules" entry needs a "key"`)
     if (!CLASSES.includes(entry.class)) {
-      throw new Error(
+      throw new UserError(
         `${CONFIG_FILE}: module "${entry.key}" has class "${entry.class}" — expected ${CLASSES.join(' | ')}`,
       )
     }
     for (const required of entry.requires ?? []) {
       if (!keys.has(required)) {
-        throw new Error(
+        throw new UserError(
           `${CONFIG_FILE}: module "${entry.key}" requires "${required}", which is not a registered module`,
         )
       }
     }
   }
   if (merged.modules.length > 0 && !merged.tiers.some(([prefix]) => prefix.startsWith(merged.moduleRoot))) {
-    throw new Error(
+    throw new UserError(
       `${CONFIG_FILE}: modules are declared but no tier prefix lies under moduleRoot "${merged.moduleRoot}" — ` +
         `add wildcard tiers like "${merged.moduleRoot}*/state/"`,
     )
@@ -337,7 +343,7 @@ function validate(overrides, merged) {
   const kinds = new Set(merged.tiers.map(([, kind]) => kind))
   for (const kind of Object.keys(merged.requiredFields)) {
     if (!kinds.has(kind)) {
-      throw new Error(`${CONFIG_FILE}: requiredFields names kind "${kind}", which no tier produces`)
+      throw new UserError(`${CONFIG_FILE}: requiredFields names kind "${kind}", which no tier produces`)
     }
   }
 }

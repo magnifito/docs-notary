@@ -3,9 +3,27 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { loadConfig } from './docs-config.mjs'
+import { UserError } from './docs-errors.mjs'
+import { parseFrontmatter } from './docs-frontmatter.mjs'
 
 export function repoRoot() {
-  return execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
+  try {
+    return execFileSync('git', ['rev-parse', '--show-toplevel'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim()
+  } catch (error) {
+    if (error.code === 'ENOENT') throw new UserError('git is not on PATH')
+    throw new UserError(`${error.stderr}`.trim().split('\n')[0] || 'not inside a git repository')
+  }
+}
+
+/** Refuse to report on a tree that is not there: most often a wrong `docsDir`. */
+export function requireDocsDir(root, config) {
+  if (existsSync(join(root, config.docsDir))) return
+  throw new UserError(
+    `${config.docsDir}/ does not exist in ${root} — run \`docs-notary init\`, or set "docsDir" in docs-system.config.json`,
+  )
 }
 
 /**
@@ -98,6 +116,85 @@ export function lastCommitDates(root) {
     }
   }
   return dates
+}
+
+/** A commit touching this many documents is a sweep, not an edit of any one of them. */
+const BULK_COMMIT = 20
+
+/**
+ * The date of the last commit that changed what each document SAYS, for the
+ * documents in `since` whose text changed after the date given there.
+ *
+ * A plain last-commit date flagged two thirds of the documents in real trees,
+ * and almost none of them had been edited. Four things move git's date without
+ * moving the text, and each is left out: a rename, a commit that touched only
+ * frontmatter, the commit that added the file, and a commit that touched
+ * `BULK_COMMIT` documents or more (an adoption, a formatter, a tree-wide
+ * rename).
+ *
+ * Two git processes in all: one `log --raw` names the blobs on either side of
+ * every change, one `cat-file --batch` reads them.
+ *
+ * @param {Map<string, string>} since document path -> the ISO date it claims
+ * @returns {Map<string, string>} only the documents with a later change
+ */
+export function lastBodyChanges(root, docsDir, since) {
+  const found = new Map()
+  if (since.size === 0) return found
+  const git = (args, options) =>
+    execFileSync('git', ['-c', 'core.quotePath=false', ...args], {
+      cwd: root,
+      maxBuffer: 1 << 30,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      ...options,
+    })
+  let log
+  try {
+    log = git(['log', '--raw', '-M', '--no-abbrev', '--format=%x00%ad', '--date=short', '--', docsDir], { encoding: 'utf8' })
+  } catch {
+    return found // no commits yet
+  }
+  // Newest first, so a rename is met before the commits that used the old name.
+  const nameNow = new Map()
+  const changes = []
+  for (const commit of log.split('\0').slice(1)) {
+    const [date, ...lines] = commit.split('\n')
+    const files = lines
+      .filter((line) => line.startsWith(':'))
+      .map((line) => {
+        const [meta, from, to = from] = line.split('\t')
+        const [, , before, after, status] = meta.split(' ')
+        return { from, to, before, after, status }
+      })
+      .filter(({ to }) => to.endsWith('.md'))
+    for (const { from, to, before, after, status } of files) {
+      const path = nameNow.get(to) ?? to
+      if (status.startsWith('R')) nameNow.set(from, path)
+      if (files.length >= BULK_COMMIT || !/^[MR]/.test(status) || before === after) continue
+      if (since.has(path) && date > since.get(path)) changes.push({ path, date, before, after })
+    }
+  }
+  if (changes.length === 0) return found
+
+  const shas = [...new Set(changes.flatMap(({ before, after }) => [before, after]))]
+  const batch = git(['cat-file', '--batch'], { input: `${shas.join('\n')}\n` })
+  const text = new Map()
+  let at = 0
+  for (const sha of shas) {
+    const eol = batch.indexOf(10, at)
+    const size = Number(batch.toString('utf8', at, eol).split(' ')[2])
+    if (Number.isNaN(size)) {
+      at = eol + 1 // `<sha> missing`, as in a partial clone
+      continue
+    }
+    text.set(sha, parseFrontmatter(batch.toString('utf8', eol + 1, eol + 1 + size)).body.trim())
+    at = eol + 1 + size + 1
+  }
+  for (const { path, date, before, after } of changes) {
+    if (found.has(path) || !text.has(before) || !text.has(after)) continue
+    if (text.get(before) !== text.get(after)) found.set(path, date)
+  }
+  return found
 }
 
 /** Last commit date for a path, ISO. Empty string for an uncommitted file. */

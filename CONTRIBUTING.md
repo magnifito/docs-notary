@@ -14,6 +14,10 @@ Thanks for considering a contribution.
   asserts and — as importantly — what it deliberately does not. A PR that adds an assertion should
   also argue it there.
 
+- **Documents move with the code.** A new command or rule also changes the README, the design record,
+  the skill that uses it and `site/public/llms.txt`. When a plan is finished, move what is still true
+  into `docs/engineering/` and delete the plan.
+
 ## Getting started
 
 ```bash

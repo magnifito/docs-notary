@@ -20,19 +20,15 @@
  */
 try {
   const { existsSync, readFileSync } = await import('node:fs')
-  const { isAbsolute, join, relative } = await import('node:path')
-  const { engineRoot, importEngine } = await import('./engine.mjs')
+  const { importEngine, locate } = await import('./engine.mjs')
 
   const payload = JSON.parse(readFileSync(0, 'utf8') || '{}')
-  const file = payload.tool_input?.file_path
-  const root = payload.cwd ?? process.cwd()
-  const engine = engineRoot(root)
-  if (engine && file && `${file}`.endsWith('.md')) {
+  const found = locate(payload)
+  if (found) {
+    const { root, rel, engine, full } = found
     const { parseFrontmatter } = await importEngine(engine, 'scripts/docs-frontmatter.mjs')
     const { loadConfig } = await importEngine(engine, 'scripts/docs-config.mjs')
     const { kindForPath } = await importEngine(engine, 'scripts/docs-taxonomy.mjs')
-    const full = isAbsolute(file) ? file : join(root, file)
-    const rel = relative(root, full).split(/[\\/]/).join('/')
     let config
     try {
       config = loadConfig(root)

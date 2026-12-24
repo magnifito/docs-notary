@@ -8,6 +8,11 @@ export function isIsoDate(text) {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
 }
 
+/** The day after an ISO date. */
+export function nextDay(date) {
+  return new Date(Date.parse(date) + 86_400_000).toISOString().slice(0, 10)
+}
+
 /** Today as YYYY-MM-DD, UTC. `now` is injectable so tests are deterministic. */
 export function today(now = new Date()) {
   return now.toISOString().slice(0, 10)

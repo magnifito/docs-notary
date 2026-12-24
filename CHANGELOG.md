@@ -5,6 +5,55 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2026-12-24
+
+From a review of 1.5.2 and a survey of 26 repositories that use it.
+
+**Upgrading.** Commands now refuse flags and arguments they used to ignore, evidence that chains
+commands fails the gate, and `check` and `gen` exit 2 when the docs directory does not exist. None of
+the surveyed trees changed verdict because of the first two.
+
+### Added
+
+- `doctor`: reports whether CI or a git hook runs the gate, whether the plugin hooks find an engine,
+  whether a vendored copy is out of date, and whether `docsDir` is right. `init` ends with it.
+- `mv` repairs what the move broke: links inside the document, links and frontmatter paths in other
+  documents, and `docs/...` paths in tracked files outside the tree.
+- Line numbers in `check --json` and `--format github`.
+- `--help` for every command, and `--flag=value`.
+- CI recipes for GitHub and GitLab, a merge driver for the generated index, and an upgrade path from
+  vendored scripts, in the README.
+- The publish workflow creates the GitHub release.
+
+### Changed
+
+- The vendoring instructions leave out the test files. Many of them need `cli/`, `hooks/` and
+  `skills/`, so a copy that followed the old instructions had a red suite.
+- `updated-drift` reports documents whose text changed after `updated`. Renames, frontmatter-only
+  commits, next-day commits and commits touching 20 documents or more no longer count. On the
+  surveyed trees it went from 823 documents to 92.
+- `evidence-lock` is one warning per document instead of one per entry.
+- Plans and tests are no longer in the npm tarball.
+
+### Fixed
+
+- `SECURITY.md` said no document content is ever executed. `verify` runs command evidence.
+- `check --json` and `--format github` lost everything after 64 KB when piped.
+- An unknown flag was ignored, so a mistyped `--base` reported a green gate that had skipped the
+  history-aware rules.
+- Dead links with a title or in angle brackets passed. Links in code samples were reported.
+- `mv --summary` expanded `$&` in the text, and left the old text behind when the summary was folded
+  over several lines.
+- `mv --adopt a.md b.md` read the first path as the flag's value.
+- Evidence such as `npm test && curl … | sh` passed because only the first word was checked. `verify`
+  refuses to run it too.
+- The plugin hooks were silent when Claude's working directory was not the repository root, and when
+  the package was installed in a subdirectory.
+- `gen` crashed on a module with no directory, and its READMEs failed the gate under a custom
+  `moduleRoot`.
+- `verifyDocs()` overwrote a lock file it could not read.
+- An invalid config, a missing docs tree, or running outside a repository printed a stack trace.
+
 ## [1.5.2] - 2026-09-04
 
 ### Fixed
@@ -192,6 +241,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Optional module axis with `state` / `todo` kinds (`evidence` / `changes` validation).
 - `SKILL.md` agent procedure.
 
+[1.6.0]: https://github.com/magnifito/docs-notary/compare/v1.5.2...v1.6.0
+[1.5.2]: https://github.com/magnifito/docs-notary/compare/v1.5.1...v1.5.2
+[1.5.1]: https://github.com/magnifito/docs-notary/compare/v1.5.0...v1.5.1
+[1.5.0]: https://github.com/magnifito/docs-notary/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/magnifito/docs-notary/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/magnifito/docs-notary/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/magnifito/docs-notary/compare/v1.1.0...v1.2.0

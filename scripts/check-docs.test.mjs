@@ -775,11 +775,11 @@ test('every rule id the gate can emit is a key of RULES', () => {
   const source = readFileSync(new URL('./check-docs.mjs', import.meta.url), 'utf8')
   // The lookbehind keeps `refs.add(...)` — a Set, not the violation collector —
   // out of the scan.
-  const ids = new Set([...source.matchAll(/(?<![.\w])add\('([a-z-]+)'/g)].map((match) => match[1]))
+  const ids = new Set([...source.matchAll(/(?<![.\w])add\(\s*'([a-z-]+)'/g)].map((match) => match[1]))
   // One `add` call passes the FIELD name as the rule id — the list-shape check,
   // which is why `evidence` and `changes` are rule ids as well as fields.
   for (const field of LIST_FIELDS) ids.add(field)
-  const dynamic = [...source.matchAll(/(?<![.\w])add\((?!')/g)]
+  const dynamic = [...source.matchAll(/(?<![.\w])add\((?!\s*')/g)]
   assert.equal(dynamic.length, 1, 'a new dynamic add() call must have its rule ids listed here')
   assert.ok(ids.size >= 15, `only found ${ids.size} rule ids — the scan has stopped matching`)
   for (const id of ids) assert.ok(id in RULES, `check-docs emits "${id}", which RULES does not define`)
