@@ -1,23 +1,47 @@
 ---
 name: docs-audit
-description: Use when a repository with docs/index.json needs judgement about what its documents still claim — a periodic docs review, "are these docs stale", a plan that says it is done, an unverified state document, a review_by date that passed, a change that may have invalidated documents. Not for sorting (docs-sort), moving (docs-promote) or a red gate (docs-gate).
+description: Use when a repository with a generated docs index needs judgement about what its documents still claim — a docs review of the tree, a folder, one document or a branch, "are these docs stale", a plan that says it is done, a review_by date that passed — or when documents must be handed to another agent or a RAG store. Not for sorting (docs-sort), moving (docs-promote) or a red gate (docs-gate).
 ---
 
 # Audit the documents
 
 The gate proves the tree is well-formed. It cannot prove a document is true. This skill is the
-part that needs a reader: run the three reporting commands, then decide, document by document.
+part that needs a reader: run the reports, then decide, document by document.
 
-## 1. Run the three reports
+**Read `docs-system.config.json` at the repository root first.** If it exists, its `docsDir` replaces
+`docs/` and its `tiers` (`[path prefix, kind]` pairs) replace the default paths used below; a key
+ending in `+` extends the default list instead. No file means the defaults apply.
+
+## 1. Settle the scope and the mode
+
+**Scope.** Audit what was asked about, not the whole tree by habit.
+
+| Asked about | Run |
+|---|---|
+| The whole tree | The three reports below. |
+| A folder or a document | `docs-notary advisory <path>…`, and from `check --json` keep the entries whose `file` is under it. |
+| What a branch changed | `impact --base <ref>` for documents whose claims it touched, plus `git diff --name-only --diff-filter=d <ref>...HEAD -- '<docsDir>/*.md'` for documents it edited. Pass both lists to `advisory`. If both are empty, say so and stop. |
+
+`advisory` takes paths since 1.7.0. An older engine answers `unexpected argument`: run it bare and keep
+the lines in scope, knowing that it prints only the first 20 per rule.
+
+**Mode.** A question ("are these stale?", "what is out of date?") gets a report and no changes. Then
+do not edit, do not run `gen`, and do not run `verify`: it writes `evidence-lock.json` even without
+`--stamp`, and it executes commands. Name the documents that need it instead. A request to fix, clean
+up or refresh means sections 2 to 6 in full.
+
+## 2. Run the reports
 
 ```bash
+docs-notary doctor                   # since 1.6.0: does anything run the gate at all?
 docs-notary advisory                 # updated-drift, code-pointer, verification-drift
 docs-notary check                    # warnings: shipped-code, upstream, review, evidence-lock
 docs-notary impact --base <ref>      # documents whose claims cover the paths a change touched
 ```
 
 Run these as `npx docs-notary …` (npm install) or `node scripts/<script>.mjs` (vendored — the script names differ from the command names: `check` is `check-docs.mjs`, `new` is `new-doc.mjs`, `mv` is `mv-doc.mjs`, `gen` is `gen-docs-index.mjs`); a bare
-`docs-notary` is on PATH only inside an npm script.
+`docs-notary` is on PATH only inside an npm script. Use the
+project's own install, not the scripts in this plugin: the versions can differ.
 
 `advisory` and `impact` never block; `check` blocks only on its errors — the four warnings named
 above print and exit 0 either way. `advisory`'s headline for each rule carries the id, with the
@@ -25,7 +49,7 @@ documents it found indented below; `check`'s lines each carry their own id; `imp
 no id at all. Group the output by document before deciding; one file often trips three rules for
 one cause.
 
-## 2. Verify before you believe
+## 3. Verify before you believe
 
 Before claiming a state document is current, run its evidence:
 
@@ -44,7 +68,7 @@ adds that step by hand (this tool's own CI does, as a smoke test on the installe
 it deliberately, and **read the evidence lines of an untrusted document first**. Never run `verify`
 on a branch you have not read.
 
-## 3. Decide, per document
+## 4. Decide, per document
 
 | The report says | Do |
 |---|---|
@@ -64,15 +88,29 @@ Never stamp `shipped` on the strength of a plan's own prose. Never delete a docu
 report shorter — tier it or archive it, unless the user answered "yes" to deletion when the system
 was adopted.
 
-## 4. Report to the user
+## 5. Report to the user
 
-List what you changed, what you verified and how, and the claims nobody could check with their
+Start with `doctor`'s `gate` line if it is not `ok`: a tree nobody checks drifts again. Then list what you changed, what you verified and how, and the claims nobody could check with their
 cost to check. A claim you could not verify stays unverified in the frontmatter — a `verified_on`
 you did not earn is worse than none.
 
-## 5. Before you finish
+## 6. Before you finish
+
+After changes only; a report leaves the tree as it was.
 
 ```bash
 docs-notary gen
 docs-notary check     # every restamp must still pass the gate
 ```
+
+## Handing documents to another reader
+
+A pasted document loses its path, and with it its authority. These keep it:
+
+```bash
+docs-notary context --kind <kinds> --status active --max-chars 40000   # for a prompt, with an AUTHORITY line each
+docs-notary export --status shipped > docs.jsonl                       # one record per heading, for a RAG store
+```
+
+Both also take document paths, and `--module`. `--max-chars` drops whole documents, so compare what
+came out with what you meant to send. For something to build from, select `active`, never `reference`.

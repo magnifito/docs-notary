@@ -70,6 +70,22 @@ test('every docs-notary command a skill names exists', () => {
   }
 })
 
+test('every command is taught by at least one skill', () => {
+  const taught = new Set(skills().flatMap((name) => [...skill(name).raw.matchAll(/docs-notary ([a-z]+)/g)].map((m) => m[1])))
+  for (const command of COMMANDS) assert.ok(taught.has(command), `no skill mentions docs-notary ${command}`)
+})
+
+test('a skill for an adopted tree reads the configuration before it names a tier', () => {
+  // Projects rename the docs directory and the tiers. A skill that names
+  // `plans/` first sends the agent to a path the project does not have.
+  for (const name of skills().filter((each) => each !== 'docs-adopt')) {
+    const { raw } = skill(name)
+    const setup = raw.indexOf('**Read `docs-system.config.json`')
+    assert.ok(setup > 0, `${name}: no setup paragraph`)
+    assert.ok(setup < raw.indexOf('\n## '), `${name}: the setup paragraph comes before the first section`)
+  }
+})
+
 test('every rule id docs-gate names is a key of RULES', () => {
   if (!skills().includes('docs-gate')) return
   const { raw } = skill('docs-gate')

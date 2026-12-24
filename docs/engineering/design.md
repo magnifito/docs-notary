@@ -624,6 +624,20 @@ always emitted whole, however large, because a pack with nothing in it answers n
 frontmatter repeated on every record. A chunker that splits a document into twenty pieces would
 otherwise carry the status on the first piece only, and the other nineteen read as fact.
 
+### 6.6 Skills
+
+Five skills carry the judgement no command has, one per situation an agent lands in. Two choices keep
+them usable outside this repository:
+
+- **They read the configuration before naming a path.** Of the surveyed trees some rename the docs
+  directory, some replace the tiers, and one groups by module. A skill that says `plans/` first sends
+  the agent somewhere that does not exist. When no tier carries a document's authority, the skill leaves
+  the document and says so, because adding a tier is the project's decision.
+- **A question is not a request to change files.** `docs-audit` answers "are these stale?" with a
+  report. That rules out `verify` as well, which writes the lock and executes commands.
+
+There is still no skill for writing prose. Placing a new document is part of `docs-sort`.
+
 ---
 
 ## 7. Known limitations

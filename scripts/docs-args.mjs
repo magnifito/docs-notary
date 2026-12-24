@@ -17,12 +17,13 @@ export class UsageError extends Error {}
 
 /**
  * @param {string[]} args the command's own arguments, without the command word
- * @param {{values?: string[], booleans?: string[], paths?: number}} spec flag
- *   names with their dashes, and how many `.md` positionals the command takes
+ * @param {{values?: string[], booleans?: string[], paths?: number, folders?: boolean}} spec flag
+ *   names with their dashes, how many `.md` positionals the command takes, and
+ *   whether a positional may be a folder instead
  * @returns {{flags: Record<string, string|boolean|undefined>, paths: string[], help: boolean}}
  * @throws {UsageError}
  */
-export function parseArgs(args, { values = [], booleans = [], paths: maxPaths = 0 } = {}) {
+export function parseArgs(args, { values = [], booleans = [], paths: maxPaths = 0, folders = false } = {}) {
   const flags = {}
   const paths = []
   if (args.includes('--help') || args.includes('-h')) return { flags, paths, help: true }
@@ -30,7 +31,7 @@ export function parseArgs(args, { values = [], booleans = [], paths: maxPaths = 
     const arg = args[index]
     if (!arg.startsWith('--')) {
       if (maxPaths === 0) throw new UsageError(`unexpected argument ${arg}`)
-      if (!arg.endsWith('.md')) throw new UsageError(`not a document path ${arg}`)
+      if (!folders && !arg.endsWith('.md')) throw new UsageError(`not a document path ${arg}`)
       if (paths.length === maxPaths) throw new UsageError(`unexpected argument ${arg}`)
       paths.push(arg)
       continue

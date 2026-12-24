@@ -490,7 +490,7 @@ export function checkDocs(root, config = loadConfig(root), options = {}) {
   for (const [path, content] of renderIndex(root, config)) {
     const current = existsSync(join(root, path)) ? readFileSync(join(root, path), 'utf8') : null
     if (current?.replaceAll('\r\n', '\n') !== content) {
-      add('index', path, 'index', 'stale — run `node scripts/gen-docs-index.mjs`')
+      add('index', path, 'index', 'stale — run `docs-notary gen` (vendored: `node scripts/gen-docs-index.mjs`)')
     }
   }
 

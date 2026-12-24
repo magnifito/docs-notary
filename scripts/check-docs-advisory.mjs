@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 /**
  * ADVISORY documentation checks — reported, never blocking. Wire it wherever
- * the host project keeps its non-blocking checks; it always exits 0.
+ * the host project keeps its non-blocking checks; it exits 0 whatever
+ * it finds, and 2 only for arguments it cannot use. Arguments are documents or
+ * folders that narrow the report.
  *
  * Three things the blocking gate deliberately refuses to assert (design section
  * 5.3 — github.com/magnifito/docs-notary), because any one of them would fail
@@ -31,6 +33,7 @@ import { isIsoDate, nextDay } from './docs-dates.mjs'
 import { lastBodyChanges, lastCommitDates, listDocs, repoRoot } from './docs-fs.mjs'
 import { runDirect, runMain } from './docs-run.mjs'
 import { readArgs } from './docs-args.mjs'
+import { UserError } from './docs-errors.mjs'
 
 /**
  * The drift list is capped: any commit that touches many documents at once — the
@@ -58,10 +61,26 @@ function reporter() {
   return emit
 }
 
+/**
+ * The documents to report on: all of them, or those named by `scope` — documents
+ * or folders, relative to the repository root. A scope that matches nothing is an
+ * error, because "no drift" about zero documents reads as a clean result.
+ */
+function inScope(docs, scope) {
+  if (scope.length === 0) return docs
+  const wanted = scope.map((path) => path.replaceAll('\\', '/').replace(/^\.\//, '').replace(/\/+$/, ''))
+  for (const path of wanted) {
+    if (!docs.some((doc) => doc === path || doc.startsWith(`${path}/`))) throw new UserError(`no document at ${path}`)
+  }
+  return docs.filter((doc) => wanted.some((path) => doc === path || doc.startsWith(`${path}/`)))
+}
+
 export function main() {
-  readArgs('advisory', 'advisory', {})
+  const { paths: scope } = readArgs('advisory', 'advisory [<doc or folder>…]', { paths: Infinity, folders: true })
   const root = repoRoot()
   const config = loadConfig(root)
+  // Somebody who names a scope wants every document in it.
+  const cap = scope.length > 0 ? Infinity : DRIFT_CAP
   const deadCode = []
   const claimed = new Map()
   const unverified = []
@@ -69,7 +88,7 @@ export function main() {
   // One walk of the history, reused for every date lookup below.
   const dates = lastCommitDates(root)
 
-  for (const path of listDocs(root, config)) {
+  for (const path of inScope(listDocs(root, config), scope)) {
     if (isExempt(config, path)) continue
     const { data } = parseFrontmatter(readFileSync(join(root, path), 'utf8'))
 
@@ -118,10 +137,10 @@ export function main() {
     if (drifted.length === 0) emit('docs advisory [updated-drift]: no `updated:` drift')
     else {
       emit(`docs advisory [updated-drift]: ${drifted.length} doc(s) edited after their \`updated:\` date`)
-      for (const { path, stamped, committed } of drifted.slice(0, DRIFT_CAP)) {
+      for (const { path, stamped, committed } of drifted.slice(0, cap)) {
         emit(`  ${path} — frontmatter ${stamped}, text last changed ${committed}`)
       }
-      if (drifted.length > DRIFT_CAP) emit(`  … and ${drifted.length - DRIFT_CAP} more`)
+      if (drifted.length > cap) emit(`  … and ${drifted.length - cap} more`)
     }
   }
 
@@ -129,10 +148,10 @@ export function main() {
     if (unverified.length === 0) emit('docs advisory [verification-drift]: no verification drift')
     else {
       emit(`docs advisory [verification-drift]: ${unverified.length} state doc(s) whose code changed after \`verified_on\``)
-      for (const { path, verified, code, moved } of unverified.slice(0, DRIFT_CAP)) {
+      for (const { path, verified, code, moved } of unverified.slice(0, cap)) {
         emit(`  ${path} — verified ${verified}, ${code} changed ${moved}`)
       }
-      if (unverified.length > DRIFT_CAP) emit(`  … and ${unverified.length - DRIFT_CAP} more`)
+      if (unverified.length > cap) emit(`  … and ${unverified.length - cap} more`)
     }
   }
 
