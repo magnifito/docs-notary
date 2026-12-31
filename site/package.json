@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.3",
-    "@fontsource/instrument-serif": "^5.1.0",
+    "@fontsource/instrument-serif": "^6.0.0",
     "@fontsource/jetbrains-mono": "^5.1.0",
     "@fontsource/newsreader": "^5.1.0",
     "astro": "^7.2.10"
